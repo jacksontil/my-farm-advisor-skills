@@ -185,6 +185,22 @@ cd ../..
 ./scripts/validate.sh
 ```
 
+Grower-level interactive field maps (post-pipeline reporting; reads only the
+canonical boundary files, writes no new farm data):
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime
+cd "${DATA_PIPELINE_DATA_ROOT}/data-pipeline/src"
+"${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python" \
+  scripts/reporting/generate_grower_webmap.py --all
+```
+
+Outputs are `growers/<grower>/derived/maps/<grower>_fields_map.html` and
+`growers/<grower>/manifests/grower_webmap.json`. Use repeatable
+`--grower SLUG`, `--dry-run`, or `--output-dir` as needed. Inputs must be
+EPSG:4326 / CRS84; basemap tiles load at view time and no imagery is embedded.
+Contract: [`grower-webmap/README.md`](grower-webmap/README.md).
+
 ## Plugin onboarding — user-boundary ingest contract
 
 My Farm Advisor plugin onboarding (`POST /onboard/boundary`) maps to

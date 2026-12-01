@@ -73,6 +73,9 @@ Open the subtree index that matches the request:
   predictions with the honest per-region quality caveat (unvalidated outside reference regions).
   Soil/weather/terrain routing then needs
   only the boundary's `country` property.
+- Use **Grower Web Map** (`data-pipeline/grower-webmap/SKILL.md`) after a farm pipeline run to
+  produce one small interactive HTML map per grower: all farms/fields on Esri World Imagery,
+  zoom/pan, click metadata, and a field list. Boundaries only — no embedded imagery or rasters.
 
 ## Runtime Notes
 
