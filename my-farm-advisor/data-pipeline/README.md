@@ -16,6 +16,8 @@ The best-available-data ladder and the keyless RDM regional-reference API
   viewport rotation — [references/field-map-frame.md](references/field-map-frame.md).
 - Every map renders over keyless **Esri World Imagery** warped into the same rotated frame —
   [references/basemap.md](references/basemap.md).
+- Grower-level interactive field maps (all farms/fields, browser zoom, click metadata):
+  [grower-webmap/SKILL.md](grower-webmap/SKILL.md).
 ## Example renders
 
 Vision-QC'd sample figures ship under [`examples/`](examples/) — one
@@ -251,6 +253,34 @@ export DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime
 ```
 
 The `environment.d` file applies to future sessions only. It does not update an already-running shell.
+
+## Grower web map
+
+`grower-webmap` writes one small interactive HTML map per grower from the canonical
+boundary files the farm pipeline already produced. It is a post-pipeline reporting
+command: no ingest, no imagery download, no raster payloads. Defaults to every
+grower under the runtime; `--grower SLUG` (repeatable) narrows the run.
+
+```bash
+cd "${DATA_PIPELINE_DATA_ROOT}/data-pipeline/src"
+"${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python" \
+  scripts/reporting/generate_grower_webmap.py --all
+```
+
+Outputs:
+
+```text
+growers/<grower>/derived/maps/<grower>_fields_map.html
+growers/<grower>/manifests/grower_webmap.json
+```
+
+The map fits all of the grower's fields on Esri World Imagery, supports zoom/pan,
+opens grower/farm/field metadata on click, and lists fields by farm with
+zoom-to-field. Only boundary geometry (6-decimal coordinates) and compact
+metadata are embedded. Inputs must be EPSG:4326 / CRS84; other CRSs fail loudly.
+See [grower-webmap/README.md](grower-webmap/README.md) for the full contract and
+[grower-webmap/PROVENANCE.md](grower-webmap/PROVENANCE.md) for basemap and CDN
+dependencies.
 
 ## Running inside an agent CLI
 
