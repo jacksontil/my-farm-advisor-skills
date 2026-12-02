@@ -22,6 +22,14 @@ Usage:
   export DATA_PIPELINE_DATA_ROOT=... AG_GROWER_SLUG=... AG_FARM_SLUG=...
   python download_csb_fields.py --bbox S W N E --min-area-ha 40 \
       --field-prefix ia-r --max-fields 3
+
+Expanding an existing farm:
+  python download_csb_fields.py --bbox S W N E --min-area-ha 40 \
+      --field-prefix ia-csb- --max-fields 7 --county-name Kossuth \
+      --state IA --state-fips 19 --append
+
+``--append`` keeps the existing boundary and inventory, skips CSB ids already
+present, and continues the slug numbering after the highest existing suffix.
 """
 from __future__ import annotations
 
@@ -30,8 +38,10 @@ import datetime as _dt
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
+from typing import Iterable, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from paths import DATA_ROOT  # pyright: ignore[reportMissingImports]
@@ -59,6 +69,48 @@ def file_crs(pf: pq.ParquetFile) -> CRS:
     return CRS.from_json_dict(geo["columns"]["geometry"]["crs"])
 
 
+def next_field_index(prefix: str, field_ids: Iterable[object]) -> int:
+    """Return the next numeric suffix for ``prefix`` (1 when none exist).
+
+    ``il-csb-`` + ``["il-csb-1", "il-csb-3"]`` -> 4. Ids that do not match the
+    prefix are ignored, so a farm can mix sources without confusing numbering.
+    """
+    pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
+    highest = 0
+    for field_id in field_ids:
+        if field_id is None:
+            continue
+        match = pattern.match(str(field_id).strip())
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return highest + 1
+
+
+def filter_new_candidates(
+    rows: Sequence[tuple], existing_csb_ids: Iterable[object]
+) -> list[tuple]:
+    """Drop candidate rows whose CSB id is already present on the farm."""
+    existing = {
+        str(value).strip()
+        for value in existing_csb_ids
+        if value is not None and str(value).strip()
+    }
+    if not existing:
+        return list(rows)
+    return [row for row in rows if str(row[0]).strip() not in existing]
+
+
+def _county_filter(
+    rows: Sequence[tuple], county_name: str
+) -> tuple[list[tuple], list[str]]:
+    """Filter candidate rows by county name; return (rows, available names)."""
+    wanted = county_name.strip().casefold()
+    available = sorted({str(row[2]).strip() for row in rows if str(row[2]).strip()})
+    if not wanted:
+        return list(rows), available
+    return [row for row in rows if str(row[2]).strip().casefold() == wanted], available
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Real US field boundaries from USDA CSB (FIBOA geoparquet).")
     ap.add_argument("--bbox", type=float, nargs=4, required=True, metavar=("S", "W", "N", "E"))
@@ -67,6 +119,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--field-prefix", required=True)
     ap.add_argument("--country", default="US")
     ap.add_argument("--state", default="")
+    ap.add_argument(
+        "--state-fips",
+        default="",
+        help="Two-digit state FIPS written to every feature (e.g. 17, 19, 31).",
+    )
+    ap.add_argument(
+        "--county-name",
+        default="",
+        help="Optional case-insensitive county filter on the CSB county field.",
+    )
+    ap.add_argument(
+        "--append",
+        action="store_true",
+        help=(
+            "Keep the existing farm boundary/inventory, skip CSB ids already "
+            "present, and continue slug numbering."
+        ),
+    )
     ap.add_argument("--year", default="")
     args = ap.parse_args(argv)
 
@@ -75,6 +145,21 @@ def main(argv: list[str] | None = None) -> int:
     farm_dir = DATA_ROOT / "growers" / grower / "farms" / farm
     if not farm_dir.exists():
         sys.exit(f"farm dir missing: {farm_dir} (create farm.json first)")
+
+    state_fips = str(args.state_fips).strip()
+    if state_fips:
+        state_fips = state_fips.zfill(2)
+
+    farm_bounds = farm_dir / "boundary" / "field_boundaries.geojson"
+    existing = gpd.read_file(farm_bounds) if farm_bounds.exists() else None
+    existing_csb_ids: list[object] = []
+    start_index = 1
+    if args.append and existing is not None:
+        if "csb_id" in existing.columns:
+            existing_csb_ids = existing["csb_id"].dropna().tolist()
+        else:
+            print("warning: existing boundary has no csb_id column; append dedupes by field_id only")
+        start_index = next_field_index(args.field_prefix, existing["field_id"].astype(str))
 
     s, w, n, e = args.bbox
     fo = fsspec.open(URL, block_size=2**26).open()
@@ -117,6 +202,21 @@ def main(argv: list[str] | None = None) -> int:
                 if ha >= args.min_area_ha:
                     rows.append((fid, crop, county, ha, poly))
     rows.sort(key=lambda r: (-r[3], str(r[0])))
+
+    rows, available_counties = _county_filter(rows, args.county_name)
+    if args.county_name and not rows:
+        print(
+            f"no fields in county {args.county_name!r} above {args.min_area_ha} ha; "
+            f"counties present: {', '.join(available_counties) or 'none'}"
+        )
+        return 1
+
+    skipped_existing = 0
+    if args.append and existing_csb_ids:
+        before = len(rows)
+        rows = filter_new_candidates(rows, existing_csb_ids)
+        skipped_existing = before - len(rows)
+
     rows = rows[: args.max_fields]
     if not rows:
         print("no fields above threshold in this window")
@@ -124,27 +224,26 @@ def main(argv: list[str] | None = None) -> int:
 
     inv_rows = []
     merged = None
-    farm_bounds = farm_dir / "boundary" / "field_boundaries.geojson"
     for i, (fid, crop, county, ha, poly) in enumerate(rows):
-        slug = f"{args.field_prefix}{i + 1}"
+        slug = f"{args.field_prefix}{start_index + i}"
         fdir = farm_dir / "fields" / slug
         (fdir / "boundary").mkdir(parents=True, exist_ok=True)
+        properties = {
+            "field_id": slug,
+            "country": args.country,
+            "state": args.state,
+            "year": args.year,
+            "area_ha_est": round(ha, 1),
+            "crop": crop,
+            "area_acres": round(ha * 2.47105, 1),
+            "source": "usda_csb_fiboa",
+            "csb_id": str(fid),
+            "county": county,
+        }
+        if state_fips:
+            properties["state_fips"] = state_fips
         gdf = gpd.GeoDataFrame(
-            [
-                {
-                    "field_id": slug,
-                    "country": args.country,
-                    "state": args.state,
-                    "year": args.year,
-                    "area_ha_est": round(ha, 1),
-                    "crop": crop,
-                    "area_acres": round(ha * 2.47105, 1),
-                    "source": "usda_csb_fiboa",
-                    "csb_id": str(fid),
-                    "county": county,
-                    "geometry": poly,
-                }
-            ],
+            [{**properties, "geometry": poly}],
             crs=crs,
         ).to_crs("EPSG:4326")
         gdf.to_file(fdir / "boundary" / "field_boundary.geojson", driver="GeoJSON")
@@ -152,9 +251,8 @@ def main(argv: list[str] | None = None) -> int:
         inv_rows.append({"field_id": slug, "field_slug": slug})
         print(f"field {slug}  {ha:>8.1f} ha  crop={crop}  county={county}  csb={fid}")
 
-    if farm_bounds.exists():
-        old = gpd.read_file(farm_bounds)
-        keep = old[~old["field_id"].isin([r["field_id"] for r in inv_rows])]
+    if existing is not None:
+        keep = existing[~existing["field_id"].isin([r["field_id"] for r in inv_rows])]
         merged = pd.concat([keep, merged], ignore_index=True)
     farm_bounds.parent.mkdir(exist_ok=True)
     assert merged is not None
@@ -176,6 +274,14 @@ def main(argv: list[str] | None = None) -> int:
         "row_groups_read": len(sel),
         "total_row_groups": pf.metadata.num_row_groups,
         "min_area_ha": args.min_area_ha,
+        "state": args.state,
+        "state_fips": state_fips,
+        "county_filter": args.county_name or None,
+        "append": bool(args.append),
+        "existing_field_count": int(len(existing)) if existing is not None else 0,
+        "skipped_existing_csb_ids": skipped_existing,
+        "new_field_count": len(inv_rows),
+        "total_field_count": int(len(merged)),
         "accessed_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
         "fields": [r["field_id"] for r in inv_rows],
     }
@@ -188,7 +294,8 @@ def main(argv: list[str] | None = None) -> int:
     log = json.loads(journal.read_text()) if journal.exists() else {}
     log[f"{grower}/{farm}/{args.field_prefix}"] = prov
     journal.write_text(json.dumps(log, indent=2, default=str))
-    print(f"\n✓ {len(rows)} real CSB fields -> {inv}")
+    verb = "appended" if args.append else "selected"
+    print(f"\n✓ {verb} {len(rows)} real CSB fields -> {inv}")
     return 0
 
 

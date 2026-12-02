@@ -171,6 +171,23 @@ python scripts/ingest/download_cdl.py \
 
 `--prepare-shared-maturity` remains available for weather/GDD/corn/soy maturity only, but it does not prepare CDL rasters.
 
+### Adding fields to an existing farm (CSB append)
+
+Grow an existing farm without rebuilding it. `--append` keeps the current
+boundary and inventory, skips CSB ids already used, and continues slug
+numbering; `--county-name` and `--state-fips` keep the new fields in the right
+county and route CDL to the right state raster:
+
+```bash
+python scripts/ingest/download_csb_fields.py \
+  --bbox S W N E --min-area-ha 40 --max-fields 7 \
+  --field-prefix il-csb- --county-name Iroquois --state IL --state-fips 17 \
+  --append
+```
+
+After appending, refresh the farm weather CSV (`download_weather.py --force`)
+and rerun `download_cdl.py`; both pick up the new `field_id`s automatically.
+
 The maturity runner writes annual files like `shared/corn_maturity/tables/rm_by_fips_2025.parquet` and final five-year average files like `shared/corn_maturity/tables/rm_by_fips_2021_2025_average.parquet` and `shared/soybean_maturity/tables/mg_by_fips_2021_2025_average.parquet`.
 
 For a single annual refresh, run:
