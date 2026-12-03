@@ -1,0 +1,34 @@
+check,status,detail
+farm_count,PASS,3 farms discovered
+unique_field_ids,PASS,30 unique fields
+area_crosscheck,PASS,max computed-vs-stored area difference 0.700 ac
+field_count,PASS,il-grower/il-farm: 10 fields
+farm_state_county,PASS,il-grower/il-farm: IL / Iroquois
+cdl_field_year_coverage,PASS,il-grower/il-farm: 50 field-year rows
+cdl_pct_sums,PASS,il-grower/il-farm: pct sums within tolerance
+cdl_pixel_count,PASS,il-grower/il-farm: non-negative pixels
+weather_days,PASS,il-grower/il-farm: 10 fields x 1826 days
+weather_duplicates,PASS,il-grower/il-farm: no duplicate dates
+weather_season_days,PASS,il-grower/il-farm: all field-years have 153 May-Sep days
+weather_nulls,PASS,il-grower/il-farm: no null weather values
+weather_temperature,PASS,il-grower/il-farm: daily min <= max
+field_count,PASS,ia-grower/ia-farm: 10 fields
+farm_state_county,PASS,ia-grower/ia-farm: IA / Kossuth
+cdl_field_year_coverage,PASS,ia-grower/ia-farm: 50 field-year rows
+cdl_pct_sums,PASS,ia-grower/ia-farm: pct sums within tolerance
+cdl_pixel_count,PASS,ia-grower/ia-farm: non-negative pixels
+weather_days,PASS,ia-grower/ia-farm: 10 fields x 1826 days
+weather_duplicates,PASS,ia-grower/ia-farm: no duplicate dates
+weather_season_days,PASS,ia-grower/ia-farm: all field-years have 153 May-Sep days
+weather_nulls,PASS,ia-grower/ia-farm: no null weather values
+weather_temperature,PASS,ia-grower/ia-farm: daily min <= max
+field_count,PASS,ne-grower/ne-farm: 10 fields
+farm_state_county,PASS,ne-grower/ne-farm: NE / York
+cdl_field_year_coverage,PASS,ne-grower/ne-farm: 50 field-year rows
+cdl_pct_sums,PASS,ne-grower/ne-farm: pct sums within tolerance
+cdl_pixel_count,PASS,ne-grower/ne-farm: non-negative pixels
+weather_days,PASS,ne-grower/ne-farm: 10 fields x 1826 days
+weather_duplicates,PASS,ne-grower/ne-farm: no duplicate dates
+weather_season_days,PASS,ne-grower/ne-farm: all field-years have 153 May-Sep days
+weather_nulls,PASS,ne-grower/ne-farm: no null weather values
+weather_temperature,PASS,ne-grower/ne-farm: daily min <= max

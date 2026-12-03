@@ -1,0 +1,196 @@
+{
+  "generated_at_utc": "2026-12-02T15:27:01.552956+00:00",
+  "command": "${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python -m scripts.eda.field_level --all --force",
+  "data_root": "${DATA_PIPELINE_DATA_ROOT}/data-pipeline",
+  "farms": [
+    {
+      "grower_slug": "il-grower",
+      "farm_slug": "il-farm",
+      "display_name": "Illinois Demo Farm",
+      "state": "IL",
+      "state_fips": "17",
+      "county": "Iroquois",
+      "field_count": 10,
+      "boundary": "${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/il-grower/farms/il-farm/boundary/field_boundaries.geojson"
+    },
+    {
+      "grower_slug": "ia-grower",
+      "farm_slug": "ia-farm",
+      "display_name": "Iowa Demo Farm",
+      "state": "IA",
+      "state_fips": "19",
+      "county": "Kossuth",
+      "field_count": 10,
+      "boundary": "${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/ia-grower/farms/ia-farm/boundary/field_boundaries.geojson"
+    },
+    {
+      "grower_slug": "ne-grower",
+      "farm_slug": "ne-farm",
+      "display_name": "Nebraska Demo Farm",
+      "state": "NE",
+      "state_fips": "31",
+      "county": "York",
+      "field_count": 10,
+      "boundary": "${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/ne-grower/farms/ne-farm/boundary/field_boundaries.geojson"
+    }
+  ],
+  "parameters": {
+    "cdl_years": [
+      2019,
+      2020,
+      2021,
+      2022,
+      2023
+    ],
+    "weather_years": [
+      2021,
+      2025
+    ],
+    "growing_season": "May 1 - Sep 30",
+    "gdd": "base 10 C, cap 30 C, daily max(0, (min(TMAX,30)+max(TMIN,10))/2 - 10)",
+    "area_crs": "local WGS84 UTM per farm",
+    "compactness": "Polsby-Popper 4*pi*A/P^2",
+    "correlation": "Spearman",
+    "group_test": "Kruskal-Wallis; pairwise Mann-Whitney U with Holm when significant"
+  },
+  "qa_status": "PASS",
+  "qa_checks": 33,
+  "warnings": [],
+  "packages": {
+    "pandas": "3.1.1",
+    "numpy": "2.5.5",
+    "geopandas": "1.2.0",
+    "shapely": "2.2.0",
+    "pyproj": "3.8.0",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2",
+    "python": "3.14.4"
+  },
+  "outputs": [
+    {
+      "path": "figures/01_field_acreage_by_grower.png",
+      "bytes": 133243,
+      "sha256": "ec000d58bbb6e372e145ce5e6532f4e482dc8d760c35f8f81ec2ddb3e01643e6"
+    },
+    {
+      "path": "figures/02_field_compactness_by_grower.png",
+      "bytes": 230238,
+      "sha256": "aa2a91029ace011794035a779baf7b03c2aa04ceacba25003da48de27ba61a70"
+    },
+    {
+      "path": "figures/03_crop_rotation_heatmap.png",
+      "bytes": 464287,
+      "sha256": "60b23e7fb26c3e0ed12fb349aa4568977ee0a80c504d52b0ad0fa951bf5c7243"
+    },
+    {
+      "path": "figures/04_crop_share_by_grower.png",
+      "bytes": 128642,
+      "sha256": "20294f208a1f72f168f63429b565dc91bd6cf14bf1b12d77ba7c261790cb26b9"
+    },
+    {
+      "path": "figures/05_crop_diversity_vs_size.png",
+      "bytes": 239377,
+      "sha256": "f17b00f9680337198f2e80d5e583acc732b9a89ca72d0495f0d1e76580b0b337"
+    },
+    {
+      "path": "figures/06_selected_field_precip_by_year.png",
+      "bytes": 366844,
+      "sha256": "06a07543c7b9da4dd0711320ce8f14462004ddd07b5603168d414542f009d75b"
+    },
+    {
+      "path": "figures/07_growing_season_weather_by_grower.png",
+      "bytes": 462410,
+      "sha256": "046bc7c2786b6a0a85364417744e33021e51159e7cd233a0656a1ea3ffa3a50f"
+    },
+    {
+      "path": "figures/08_all_fields_by_grower_map.png",
+      "bytes": 513694,
+      "sha256": "e2e82409e225f57824c3892699b2d7d31ed68e23c6e6848f5a90247a790d14fd"
+    },
+    {
+      "path": "tables/crop_diversity.csv",
+      "bytes": 4351,
+      "sha256": "3554e05d0908d3a5cb9b68676ce94802a3b821d897fe1ef05646eb0804082aa4"
+    },
+    {
+      "path": "tables/crop_field_year.csv",
+      "bytes": 10211,
+      "sha256": "0ec913e692053845ca4121e45c17bc3f24708b1bccd08f90e9ca6a3dccd24e32"
+    },
+    {
+      "path": "tables/crop_share_by_grower.csv",
+      "bytes": 1117,
+      "sha256": "6399287d9bb039902be68c3fc9231fcfab4bdaf5ce2d362118ff2b32a273d12c"
+    },
+    {
+      "path": "tables/field_geometry.csv",
+      "bytes": 5090,
+      "sha256": "3d81544cc58a77ce1a9db74fca05c82dd45755becea7e32558d481a9474c26b9"
+    },
+    {
+      "path": "tables/field_geometry_summary.csv",
+      "bytes": 878,
+      "sha256": "3d1f1ee89c150e13a11cb226d7545f7fd00b3e86cd675ccb5ae957f9e0c6dea7"
+    },
+    {
+      "path": "tables/field_geometry_summary.md",
+      "bytes": 739,
+      "sha256": "5bddf418e66ca039968fbec2491f4c74b629142dd84664a813ad1a5ccb3b365a"
+    },
+    {
+      "path": "tables/qa_checks.csv",
+      "bytes": 2009,
+      "sha256": "52789a2e6fd0cc928de1f90dea15140a9c9e924d104d677f851c9c32c5869de6"
+    },
+    {
+      "path": "tables/rotation_summary.csv",
+      "bytes": 251,
+      "sha256": "bcee3d41af667b53e589b2d8e73587e0f1a71c62268c479da352a5ca224f1574"
+    },
+    {
+      "path": "tables/statistical_tests.csv",
+      "bytes": 2687,
+      "sha256": "fdb42a79975466cd50811c785016a8c25e7eb7d6ff479dcadff383f7f4040ad7"
+    },
+    {
+      "path": "tables/statistical_tests.md",
+      "bytes": 2626,
+      "sha256": "81e0dce02ae777b897696e444f4c64a782bea8c894fd2b0fc19c4e0cac363fb2"
+    },
+    {
+      "path": "tables/story_checks.csv",
+      "bytes": 2645,
+      "sha256": "f7f33dccca1476c7e5edecd8b9a4e76df455a99961d08f4d5a263d741331f650"
+    },
+    {
+      "path": "tables/story_checks.md",
+      "bytes": 2779,
+      "sha256": "57d60308ab06f2f0c0a605eaa038b5587419cc62fbc9151a5d6dd832b5d182db"
+    },
+    {
+      "path": "tables/weather_by_year.csv",
+      "bytes": 1080,
+      "sha256": "4ea6a35bafeaec2d1d06d3ddd3b204fa0cbf3f7f19ce04bc266fd785896c5352"
+    },
+    {
+      "path": "tables/weather_field_mean_sensitivity.csv",
+      "bytes": 2093,
+      "sha256": "ce9748e0a4c1b8f9e7540c52dcaf73f2b1c4763154b320e71ed6d39845f2e10f"
+    },
+    {
+      "path": "tables/weather_field_year.csv",
+      "bytes": 12388,
+      "sha256": "d29fd7f3753c4dc1622df780bb0818ce948ce481948f061b583ba63250bef6e2"
+    },
+    {
+      "path": "tables/weather_summary.csv",
+      "bytes": 1002,
+      "sha256": "6d0d3bb4ce3f8e4ee33917af84b7bcce4fc86e665e85ebd9a96bbf8932126d5b"
+    },
+    {
+      "path": "tables/weather_summary.md",
+      "bytes": 824,
+      "sha256": "5a81987e9edd3e9f5bc7ac2f262c89aa4503080c169129cbadb956c038654024"
+    }
+  ]
+}

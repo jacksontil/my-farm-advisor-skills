@@ -346,6 +346,16 @@ This skill is the main farm-specific intelligence layer. The rest of the reposit
 - Sentinel-2 workflows: [`imagery/sentinel2-imagery/GUIDE.md`](imagery/sentinel2-imagery/GUIDE.md)
 - Weather workflows: [`weather/nasa-power-weather/GUIDE.md`](weather/nasa-power-weather/GUIDE.md)
 
+## Assignment 2 field-level EDA report
+
+The one-time report is [`../reports/assignment-2/index.html`](../reports/assignment-2/index.html).
+It is produced by the reusable [`eda-field-level`](eda/eda-field-level/GUIDE.md)
+subskill, whose executable package lives in
+[`data-pipeline/src/scripts/eda/field_level/`](data-pipeline/src/scripts/eda/field_level/).
+The subskill writes 8 static PNG figures, the summary/test/QA tables, and a
+manifest to `${DATA_PIPELINE_DATA_ROOT}/data-pipeline/shared/eda/assignment2/`;
+the report copies only the figures and curated tables beside the HTML.
+
 ## Data and Runtime Notes
 
 - This skill suite ships large supporting examples and shared data assets.

@@ -32,6 +32,8 @@ from reporting_bootstrap import ensure_skill_path
 
 ensure_skill_path("cdl-cropland")
 
+from us_states import resolve_state_fips_values
+
 from aci_reporting import ACI_MIN_YEAR, extract_aci_crop_composition
 from cdl_reporting import extract_crop_composition, summarize_crop_history
 
@@ -40,13 +42,23 @@ DEFAULT_CDL_WINDOW_YEARS = 5
 
 
 def _cdl_coverage_label(*, conus: bool, state_fips: str | None = None) -> str:
-    return "CONUS" if conus else str(state_fips or "19").zfill(2)
+    if conus:
+        return "CONUS"
+    if not state_fips:
+        raise ValueError(
+            "state CDL coverage requires a state FIPS; refusing to default to Iowa (19)."
+        )
+    return str(state_fips).zfill(2)
 
 
 def _cdl_raster_path(year: int, *, conus: bool, state_fips: str | None = None) -> Path:
     if conus:
         return shared_cdl_conus_raster_path(year)
-    return shared_cdl_state_raster_path(year, str(state_fips or "19"))
+    if not state_fips:
+        raise ValueError(
+            "state CDL raster path requires a state FIPS; refusing to default to Iowa (19)."
+        )
+    return shared_cdl_state_raster_path(year, str(state_fips))
 
 
 def _download_cdl_raster(
@@ -108,7 +120,7 @@ def _parse_years(raw: str | None) -> list[int] | None:
 
 def _parse_state_fips_values(raw: str | None) -> list[str]:
     if not raw:
-        return ["19"]
+        return []
     return sorted({part.strip().zfill(2) for part in raw.split(",") if part.strip()})
 
 
@@ -123,7 +135,12 @@ def prepare_shared_cdl_rasters(
 ) -> list[Path]:
     """Download shared CDL rasters for runtime initialization."""
     candidates = years or _target_cdl_years(window_years=window_years, latest_year=latest_year)
-    state_fips_values = state_fips_values or ["19"]
+    if scope == "state" and not state_fips_values:
+        raise ValueError(
+            "scope=state requires explicit state FIPS values "
+            "(pass --cdl-state-fips, e.g. --cdl-state-fips 31); refusing to "
+            "default to Iowa (19)."
+        )
     completed: list[Path] = []
     completed_years: set[int] = set()
     for year in candidates:
@@ -189,13 +206,19 @@ def parse_args() -> argparse.Namespace:
 
 
 def _state_fips_values(fields: gpd.GeoDataFrame) -> list[str]:
-    if "state_fips" not in fields.columns:
-        return ["19"]
-    values = (
-        pd.Series(fields["state_fips"], dtype="object").fillna("").astype(str).str.strip().tolist()
+    """Resolve the CDL state coverage for a set of US fields.
+
+    ``state_fips`` wins; otherwise the postal ``state`` column is mapped. A
+    farm with neither fails loudly — silently falling back to Iowa would
+    extract the wrong state's crop history.
+    """
+    if fields.empty:
+        return []
+    state_fips = (
+        fields["state_fips"].tolist() if "state_fips" in fields.columns else []
     )
-    unique_values = sorted({value.zfill(2) for value in values if value})
-    return unique_values or ["19"]
+    state_abbr = fields["state"].tolist() if "state" in fields.columns else []
+    return resolve_state_fips_values(state_fips, state_abbr)
 
 
 def _table_field_ids(csv_path: Path) -> set[str]:

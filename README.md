@@ -14,6 +14,8 @@ read `SKILL.md` / `AGENTS.md` files can use it.
 | 🌱 `my-farm-breeding-trial-management` | Initial stab — expanding | Trial design, fieldbooks, germplasm, selection, crossing, field-boundary-aware trial placement | [`SKILL.md`](my-farm-breeding-trial-management/SKILL.md) |
 | 🧬 `my-farm-qtl-analysis` | Initial stab — expanding | GWAS, eQTL, classical QTL, VCF/SNP QC, population structure, genomic prediction, genetics reporting | [`SKILL.md`](my-farm-qtl-analysis/SKILL.md) |
 
+**Assignment 2 report:** the one-time field-level EDA report is at [`reports/assignment-2/index.html`](reports/assignment-2/index.html).
+
 **Why this ordering is deliberate:** the data pipeline is the keystone — you
 need trustworthy field data before trial analytics or genotype-by-phenotype
 analysis can say anything. The advisor skill and its pipelines get built out
@@ -160,6 +162,19 @@ The soil card generator ([`generate_ssurgo_cards.py`](my-farm-advisor/data-pipel
 still feeds the compact soil panel of the full-season field report; the standalone
 per-field soil figure is the USDA **texture triangle** above — sand/silt/clay lives in
 the triangle, not in bar charts of unrelated numbers side by side.
+
+### Grower field map — one browser view per grower
+
+The pipeline already writes a poster per field and an HTML report per farm.
+[`generate_grower_webmap.py`](my-farm-advisor/data-pipeline/src/scripts/reporting/generate_grower_webmap.py)
+adds the grower-scoped view: one small HTML file with **every field on every
+farm**, drawn over keyless Esri World Imagery, with zoom/pan, click-through
+grower/farm/field metadata, crop-colored polygons, and a sidebar that zooms to a
+field or a farm. Only boundary geometry (six-decimal coordinates) and compact
+metadata are embedded — basemap tiles load at view time, so there is no imagery,
+raster, or data bundle inside the file. Boundaries must be EPSG:4326 / CRS84;
+anything else fails loudly instead of being silently misplaced. Contract and
+commands: [`grower-webmap/README.md`](my-farm-advisor/data-pipeline/grower-webmap/README.md).
 
 ### Per-year crop classification anywhere — keyless satellite imagery
 

@@ -29,6 +29,14 @@ live-verified endpoints; sources released before the 2026-02 data cutoff.
    CSCLUM) may be attached as *context*, labeled as such — never silently
    substituted for a rotation answer, and never a single-year global map.
 
+### US CDL state coverage resolution
+
+`download_cdl.py` chooses state rasters from the farm boundary, in this order:
+`state_fips` → postal `state` (mapped through `lib/us_states.py`). A US farm
+with neither value raises instead of defaulting to Iowa, so a mislabelled
+Nebraska farm can never silently receive Iowa crop history. `--raster-only`
+with `--cdl-scope state` likewise requires an explicit `--cdl-state-fips`.
+
 **Mandatory before any satellite crop classification:** resolve the crop
 **growing-season window for that region AND year** and subset imagery to the
 season (plus ~30–45 d buffer on each side). Never classify a whole-year
