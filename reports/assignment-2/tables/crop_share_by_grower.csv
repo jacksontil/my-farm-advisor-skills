@@ -1,0 +1,21 @@
+grower_slug,state,crop_name,pixel_count,share_pct,crop_group
+ia-grower,IA,Soybeans,76772,53.43485947353035,Soybeans
+ia-grower,IA,Corn,66368,46.19346576276849,Corn
+ia-grower,IA,Grass/Pasture,501,0.3487060985286134,Other
+ia-grower,IA,Forest,19,0.013224382978131046,Other
+ia-grower,IA,Alfalfa,7,0.004872141097206175,Other
+ia-grower,IA,Fallow/Idle,7,0.004872141097206175,Other
+il-grower,IL,Corn,86036,59.72482541269246,Corn
+il-grower,IL,Soybeans,56997,39.56641259527677,Soybeans
+il-grower,IL,Grass/Pasture,824,0.5720077193274744,Other
+il-grower,IL,Fallow/Idle,119,0.08260791092229303,Other
+il-grower,IL,Forest,41,0.028461549141294236,Other
+il-grower,IL,Winter Wheat,36,0.024990628514307136,Other
+il-grower,IL,Open Water,1,0.0006941841253974205,Other
+ne-grower,NE,Corn,73685,65.67641763374155,Corn
+ne-grower,NE,Soybeans,38181,34.031231616663995,Soybeans
+ne-grower,NE,Forest,165,0.14706668805818493,Other
+ne-grower,NE,Grass/Pasture,103,0.09180526587874574,Other
+ne-grower,NE,Fallow/Idle,35,0.03119596413355438,Other
+ne-grower,NE,Winter Wheat,13,0.011587072392463055,Other
+ne-grower,NE,Alfalfa,12,0.010695759131504359,Other

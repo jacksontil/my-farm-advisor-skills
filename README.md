@@ -14,6 +14,8 @@ read `SKILL.md` / `AGENTS.md` files can use it.
 | 🌱 `my-farm-breeding-trial-management` | Initial stab — expanding | Trial design, fieldbooks, germplasm, selection, crossing, field-boundary-aware trial placement | [`SKILL.md`](my-farm-breeding-trial-management/SKILL.md) |
 | 🧬 `my-farm-qtl-analysis` | Initial stab — expanding | GWAS, eQTL, classical QTL, VCF/SNP QC, population structure, genomic prediction, genetics reporting | [`SKILL.md`](my-farm-qtl-analysis/SKILL.md) |
 
+**Assignment 2 report:** the one-time field-level EDA report is at [`reports/assignment-2/index.html`](reports/assignment-2/index.html).
+
 **Why this ordering is deliberate:** the data pipeline is the keystone — you
 need trustworthy field data before trial analytics or genotype-by-phenotype
 analysis can say anything. The advisor skill and its pipelines get built out
