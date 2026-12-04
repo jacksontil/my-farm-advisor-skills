@@ -1,0 +1,16 @@
+type,start,end,days,value,unit,severity,label
+heavy_rain,2025-03-04,2025-03-04,1,28.29,mm,moderate,28 mm rain on Mar 04
+heavy_rain,2025-06-03,2025-06-03,1,37.79,mm,moderate,38 mm rain on Jun 03
+heavy_rain,2025-07-05,2025-07-05,1,47.2,mm,high,47 mm rain on Jul 05
+heavy_rain,2025-07-19,2025-07-19,1,31.03,mm,moderate,31 mm rain on Jul 19
+heavy_rain,2025-07-23,2025-07-23,1,33.73,mm,moderate,34 mm rain on Jul 23
+heavy_rain,2025-07-29,2025-07-29,1,25.9,mm,moderate,26 mm rain on Jul 29
+hot_spell,2025-06-20,2025-06-22,3,35.75,°C,moderate,"3-day heat spell from Jun 20, peak 35.8 °C"
+hot_spell,2025-07-03,2025-07-04,2,33.52,°C,moderate,"2-day heat spell from Jul 03, peak 33.5 °C"
+hottest_day,2025-06-21,2025-06-21,1,35.75,°C,moderate,hottest day Jun 21 at 35.8 °C
+last_spring_frost,2025-04-19,2025-04-19,1,-0.55,°C,info,last spring frost Apr 19 (-0.5 °C)
+first_fall_frost,2025-11-07,2025-11-07,1,-0.03,°C,info,first fall frost Nov 07 (0.0 °C)
+dry_spell,2025-05-02,2025-05-18,17,17.0,days,moderate,17-day dry spell from May 02 to May 18
+ndvi_peak,2025-08-26,2025-08-26,1,0.931,NDVI,info,NDVI peak 0.93 on Aug 26
+ndvi_greenup,2025-07-14,2025-07-14,1,0.484,NDVI,info,rapid green-up 0.36 to 0.84 by Jul 14
+ndvi_decline,2025-09-27,2025-09-27,1,-0.623,NDVI,info,NDVI fell 0.93 to 0.31 by Sep 27

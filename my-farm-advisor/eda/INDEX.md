@@ -8,3 +8,4 @@ Open these guides when analyzing agricultural datasets, comparing conditions, or
 - [Time Series Guide](eda-time-series/GUIDE.md) - seasonal and longitudinal views
 - [Visualize Guide](eda-visualize/GUIDE.md) - charts, plots, and dashboards
 - [Field-Level EDA Guide](eda-field-level/GUIDE.md) - cross-grower boundaries, CDL rotation, growing-season weather, and static farm maps
+- [Field-Season Storyline Guide](eda-field-season-storyline/GUIDE.md) - one four-panel dashboard per field-year: NDVI, precipitation, temperature extremes, cumulative GDD
