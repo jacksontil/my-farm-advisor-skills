@@ -1,0 +1,4 @@
+grower_slug,n_fields,continuous_corn_fields,corn_soy_fields,mean_distinct_dominant,mean_entropy_bits,min_purity
+ia-grower,10,0,10,2.0,1.0030382941266147,96.43
+il-grower,10,1,9,1.9,0.9469202925466366,94.96
+ne-grower,10,3,7,1.7,0.6783829247645963,86.99

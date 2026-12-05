@@ -1,0 +1,23 @@
+type,start,end,days,value,unit,severity,label
+heavy_rain,2023-05-13,2023-05-13,1,29.84,mm,moderate,30 mm rain on May 13
+heavy_rain,2023-06-24,2023-06-24,1,35.03,mm,moderate,35 mm rain on Jun 24
+heavy_rain,2023-07-12,2023-07-12,1,25.27,mm,moderate,25 mm rain on Jul 12
+heavy_rain,2023-08-06,2023-08-06,1,28.57,mm,moderate,29 mm rain on Aug 06
+heavy_rain,2023-09-23,2023-09-23,1,25.84,mm,moderate,26 mm rain on Sep 23
+heavy_rain,2023-10-12,2023-10-12,1,38.11,mm,moderate,38 mm rain on Oct 12
+hot_spell,2023-06-21,2023-06-23,3,33.08,°C,moderate,"3-day heat spell from Jun 21, peak 33.1 °C"
+hot_spell,2023-07-03,2023-07-04,2,34.88,°C,moderate,"2-day heat spell from Jul 03, peak 34.9 °C"
+hot_spell,2023-07-24,2023-07-29,6,38.13,°C,high,"6-day heat spell from Jul 24, peak 38.1 °C"
+hot_spell,2023-07-31,2023-08-01,2,32.74,°C,moderate,"2-day heat spell from Jul 31, peak 32.7 °C"
+hot_spell,2023-08-03,2023-08-04,2,34.16,°C,moderate,"2-day heat spell from Aug 03, peak 34.2 °C"
+hot_spell,2023-08-19,2023-08-25,7,40.16,°C,high,"7-day heat spell from Aug 19, peak 40.2 °C"
+hot_spell,2023-09-01,2023-09-05,5,37.99,°C,moderate,"5-day heat spell from Sep 01, peak 38.0 °C"
+hot_spell,2023-09-29,2023-10-02,4,34.0,°C,moderate,"4-day heat spell from Sep 29, peak 34.0 °C"
+hottest_day,2023-08-23,2023-08-23,1,40.16,°C,high,hottest day Aug 23 at 40.2 °C
+last_spring_frost,2023-04-26,2023-04-26,1,-0.25,°C,info,last spring frost Apr 26 (-0.2 °C)
+first_fall_frost,2023-10-27,2023-10-27,1,-2.89,°C,info,first fall frost Oct 27 (-2.9 °C)
+dry_spell,2023-05-15,2023-05-28,14,14.0,days,moderate,14-day dry spell from May 15 to May 28
+dry_spell,2023-08-26,2023-09-09,15,15.0,days,moderate,15-day dry spell from Aug 26 to Sep 09
+ndvi_peak,2023-08-22,2023-08-22,1,0.893,NDVI,info,NDVI peak 0.89 on Aug 22
+ndvi_greenup,2023-07-10,2023-07-10,1,0.315,NDVI,info,rapid green-up 0.30 to 0.62 by Jul 10
+ndvi_decline,2023-10-21,2023-10-21,1,-0.612,NDVI,info,NDVI fell 0.78 to 0.16 by Oct 21

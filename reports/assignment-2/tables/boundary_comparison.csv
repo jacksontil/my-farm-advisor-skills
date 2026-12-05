@@ -1,0 +1,5 @@
+metric,unit,illinois,iowa,nebraska,test,p_value,effect,read
+Mean field area,acres,644.0,640.6,501.8,Kruskal-Wallis,1.10e-04,epsilon² = 0.63,Nebraska fields are smaller. IL-IA p = 0.970; NE vs IL/IA p below 0.001.
+Median field area,acres,605.4,599.6,513.4,descriptive,—,—,The median follows the mean; the gap is not driven by one outlier.
+Mean Polsby-Popper compactness,"index, 1 = circle",0.313,0.350,0.360,Kruskal-Wallis,0.716,epsilon² = 0.02,No detectable difference in field shape.
+Mean perimeter-to-area ratio,m per ha,41.8,39.4,44.2,Kruskal-Wallis,0.581,epsilon² = 0.04,"No detectable difference. This ratio rises as fields get smaller, so read it with the acreage panel."

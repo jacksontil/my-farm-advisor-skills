@@ -1,0 +1,3 @@
+comparison,n,rho,p_value,p_holm,read
+Field area vs distinct dominant crops,30,0.159,0.403,0.403,No relationship with the discrete 1-2 crop count.
+Field area vs crop-mix entropy,30,0.472,0.008,0.017,Modest positive association; exploratory because it is partly a between-grower contrast.

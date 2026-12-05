@@ -1,0 +1,15 @@
+type,start,end,days,value,unit,severity,label
+heavy_rain,2024-04-16,2024-04-16,1,30.37,mm,moderate,30 mm rain on Apr 16
+heavy_rain,2024-05-02,2024-05-02,1,26.97,mm,moderate,27 mm rain on May 02
+heavy_rain,2024-05-21,2024-05-21,1,57.84,mm,high,58 mm rain on May 21
+heavy_rain,2024-06-21,2024-06-21,1,30.17,mm,moderate,30 mm rain on Jun 21
+heavy_rain,2024-06-22,2024-06-22,1,40.91,mm,high,41 mm rain on Jun 22
+heavy_rain,2024-06-28,2024-06-28,1,26.25,mm,moderate,26 mm rain on Jun 28
+heavy_rain,2024-08-14,2024-08-14,1,26.42,mm,moderate,26 mm rain on Aug 14
+hot_spell,2024-08-25,2024-08-26,2,36.06,°C,moderate,"2-day heat spell from Aug 25, peak 36.1 °C"
+hottest_day,2024-08-26,2024-08-26,1,36.06,°C,moderate,hottest day Aug 26 at 36.1 °C
+last_spring_frost,2024-04-21,2024-04-21,1,-2.77,°C,info,last spring frost Apr 21 (-2.8 °C)
+first_fall_frost,2024-10-16,2024-10-16,1,-0.71,°C,info,first fall frost Oct 16 (-0.7 °C)
+ndvi_peak,2024-07-12,2024-07-12,1,0.85,NDVI,info,NDVI peak 0.85 on Jul 12
+ndvi_greenup,2024-07-12,2024-07-12,1,0.44,NDVI,info,rapid green-up 0.41 to 0.85 by Jul 12
+ndvi_decline,2024-10-05,2024-10-05,1,-0.476,NDVI,info,NDVI fell 0.84 to 0.37 by Oct 05

@@ -1,0 +1,4 @@
+grower,state,county,county_fips,fields,total_acres,mean_acres,median_acres,centroid_lat,centroid_lon
+Illinois,IL,Iroquois,17075,10,6440,644.0,605.4,40.6878,-87.7706
+Iowa,IA,Kossuth,19109,10,6406,640.6,599.6,43.29,-94.1925
+Nebraska,NE,York,31185,10,5018,501.8,513.4,40.8627,-97.5782

@@ -1,0 +1,246 @@
+{
+  "field_id": "ia-csb-3",
+  "year": 2022,
+  "grower": {
+    "slug": "ia-grower",
+    "name": "ia-grower"
+  },
+  "farm": {
+    "slug": "ia-farm",
+    "name": "Iowa Demo Farm"
+  },
+  "location": {
+    "state": "IA",
+    "county": "Kossuth",
+    "state_fips": "19"
+  },
+  "area_acres": 661.9,
+  "crop": {
+    "code": 1,
+    "name": "Corn",
+    "purity_pct": 98.7,
+    "source": "derived table",
+    "pixel_count": 2934,
+    "year": 2022
+  },
+  "window": {
+    "start": "2022-03-01",
+    "end": "2022-11-30",
+    "days": 275,
+    "reconciliation_window": {
+      "start": "2022-05-01",
+      "end": "2022-09-30"
+    }
+  },
+  "params": {
+    "gdd_base_c": 10.0,
+    "gdd_cap_c": 30.0,
+    "gdd_base_f": 50.0,
+    "gdd_cap_f": 86.0,
+    "heavy_rain_mm": 25.0,
+    "hot_day_c": 32.0,
+    "frost_c": 0.0,
+    "dry_spell_days": 14,
+    "dry_spell_mm": 1.0,
+    "greenup_delta": 0.08,
+    "decline_delta": 0.06,
+    "dip_delta": 0.05
+  },
+  "summary": {
+    "days": 275,
+    "precip_mm": 510,
+    "gdd": 1959,
+    "gdd_may_sep": 1714,
+    "precip_may_sep_mm": 360,
+    "tmean_c": 14.0,
+    "tmax_max_c": 38.8,
+    "tmax_max_date": "2022-08-02",
+    "tmin_min_c": -16.9,
+    "tmin_min_date": "2022-03-12",
+    "hot_days": 36,
+    "frost_days": 75,
+    "heavy_rain_days": 2,
+    "ndvi_scenes": 9,
+    "ndvi_peak": 0.882,
+    "ndvi_peak_date": "2022-08-04"
+  },
+  "events": [
+    {
+      "type": "heavy_rain",
+      "start": "2022-08-06",
+      "end": "2022-08-06",
+      "days": 1,
+      "value": 34.45,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "34 mm rain on Aug 06"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2022-08-27",
+      "end": "2022-08-27",
+      "days": 1,
+      "value": 26.71,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "27 mm rain on Aug 27"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-06-12",
+      "end": "2022-06-14",
+      "days": 3,
+      "value": 34.57,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "3-day heat spell from Jun 12, peak 34.6 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-06-19",
+      "end": "2022-06-21",
+      "days": 3,
+      "value": 34.17,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "3-day heat spell from Jun 19, peak 34.2 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-06-28",
+      "end": "2022-06-30",
+      "days": 3,
+      "value": 34.93,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "3-day heat spell from Jun 28, peak 34.9 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-07-03",
+      "end": "2022-07-05",
+      "days": 3,
+      "value": 33.0,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "3-day heat spell from Jul 03, peak 33.0 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-07-14",
+      "end": "2022-07-15",
+      "days": 2,
+      "value": 34.5,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "2-day heat spell from Jul 14, peak 34.5 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-07-18",
+      "end": "2022-07-23",
+      "days": 6,
+      "value": 38.23,
+      "unit": "°C",
+      "severity": "high",
+      "label": "6-day heat spell from Jul 18, peak 38.2 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-07-31",
+      "end": "2022-08-03",
+      "days": 4,
+      "value": 38.83,
+      "unit": "°C",
+      "severity": "high",
+      "label": "4-day heat spell from Jul 31, peak 38.8 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-08-05",
+      "end": "2022-08-06",
+      "days": 2,
+      "value": 36.63,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "2-day heat spell from Aug 05, peak 36.6 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2022-08-31",
+      "end": "2022-09-02",
+      "days": 3,
+      "value": 34.98,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "3-day heat spell from Aug 31, peak 35.0 °C"
+    },
+    {
+      "type": "hottest_day",
+      "start": "2022-08-02",
+      "end": "2022-08-02",
+      "days": 1,
+      "value": 38.83,
+      "unit": "°C",
+      "severity": "high",
+      "label": "hottest day Aug 02 at 38.8 °C"
+    },
+    {
+      "type": "last_spring_frost",
+      "start": "2022-04-27",
+      "end": "2022-04-27",
+      "days": 1,
+      "value": -2.16,
+      "unit": "°C",
+      "severity": "info",
+      "label": "last spring frost Apr 27 (-2.2 °C)"
+    },
+    {
+      "type": "first_fall_frost",
+      "start": "2022-10-08",
+      "end": "2022-10-08",
+      "days": 1,
+      "value": -0.45,
+      "unit": "°C",
+      "severity": "info",
+      "label": "first fall frost Oct 08 (-0.5 °C)"
+    },
+    {
+      "type": "ndvi_peak",
+      "start": "2022-08-04",
+      "end": "2022-08-04",
+      "days": 1,
+      "value": 0.882,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "NDVI peak 0.88 on Aug 04"
+    },
+    {
+      "type": "ndvi_greenup",
+      "start": "2022-07-20",
+      "end": "2022-07-20",
+      "days": 1,
+      "value": 0.314,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "rapid green-up 0.54 to 0.85 by Jul 20"
+    },
+    {
+      "type": "ndvi_decline",
+      "start": "2022-10-23",
+      "end": "2022-10-23",
+      "days": 1,
+      "value": -0.677,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "NDVI fell 0.88 to 0.20 by Oct 23"
+    }
+  ],
+  "caption": "510 mm fell from Mar 1 to Nov 30, including 2 days of 25 mm or more, the heaviest 34 mm on Aug 06. 36 days reached 32 °C or more, peaking at 38.8 °C on Aug 02. NDVI peaked at 0.88 on Aug 04 and was 0.15 at the last scene on Nov 25.",
+  "sources": {
+    "boundary": "growers/ia-grower/farms/ia-farm/boundary/field_boundaries.geojson",
+    "weather": "growers/ia-grower/farms/ia-farm/fields/ia-csb-3/weather/daily_weather.csv",
+    "ndvi_dir": "growers/ia-grower/farms/ia-farm/fields/ia-csb-3/satellite/sentinel/2022",
+    "crop": "derived table"
+  }
+}

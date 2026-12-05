@@ -1,0 +1,296 @@
+{
+  "field_id": "ia-csb-3",
+  "year": 2023,
+  "grower": {
+    "slug": "ia-grower",
+    "name": "ia-grower"
+  },
+  "farm": {
+    "slug": "ia-farm",
+    "name": "Iowa Demo Farm"
+  },
+  "location": {
+    "state": "IA",
+    "county": "Kossuth",
+    "state_fips": "19"
+  },
+  "area_acres": 661.9,
+  "crop": {
+    "code": 5,
+    "name": "Soybeans",
+    "purity_pct": 98.6,
+    "source": "derived table",
+    "pixel_count": 2932,
+    "year": 2023
+  },
+  "window": {
+    "start": "2023-03-01",
+    "end": "2023-11-30",
+    "days": 275,
+    "reconciliation_window": {
+      "start": "2023-05-01",
+      "end": "2023-09-30"
+    }
+  },
+  "params": {
+    "gdd_base_c": 10.0,
+    "gdd_cap_c": 30.0,
+    "gdd_base_f": 50.0,
+    "gdd_cap_f": 86.0,
+    "heavy_rain_mm": 25.0,
+    "hot_day_c": 32.0,
+    "frost_c": 0.0,
+    "dry_spell_days": 14,
+    "dry_spell_mm": 1.0,
+    "greenup_delta": 0.08,
+    "decline_delta": 0.06,
+    "dip_delta": 0.05
+  },
+  "summary": {
+    "days": 275,
+    "precip_mm": 533,
+    "gdd": 2049,
+    "gdd_may_sep": 1758,
+    "precip_may_sep_mm": 352,
+    "tmean_c": 14.8,
+    "tmax_max_c": 40.2,
+    "tmax_max_date": "2023-08-23",
+    "tmin_min_c": -12.9,
+    "tmin_min_date": "2023-03-19",
+    "hot_days": 37,
+    "frost_days": 67,
+    "heavy_rain_days": 6,
+    "ndvi_scenes": 9,
+    "ndvi_peak": 0.893,
+    "ndvi_peak_date": "2023-08-22"
+  },
+  "events": [
+    {
+      "type": "heavy_rain",
+      "start": "2023-05-13",
+      "end": "2023-05-13",
+      "days": 1,
+      "value": 29.84,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "30 mm rain on May 13"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2023-06-24",
+      "end": "2023-06-24",
+      "days": 1,
+      "value": 35.03,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "35 mm rain on Jun 24"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2023-07-12",
+      "end": "2023-07-12",
+      "days": 1,
+      "value": 25.27,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "25 mm rain on Jul 12"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2023-08-06",
+      "end": "2023-08-06",
+      "days": 1,
+      "value": 28.57,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "29 mm rain on Aug 06"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2023-09-23",
+      "end": "2023-09-23",
+      "days": 1,
+      "value": 25.84,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "26 mm rain on Sep 23"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2023-10-12",
+      "end": "2023-10-12",
+      "days": 1,
+      "value": 38.11,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "38 mm rain on Oct 12"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2023-06-21",
+      "end": "2023-06-23",
+      "days": 3,
+      "value": 33.08,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "3-day heat spell from Jun 21, peak 33.1 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2023-07-03",
+      "end": "2023-07-04",
+      "days": 2,
+      "value": 34.88,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "2-day heat spell from Jul 03, peak 34.9 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2023-07-24",
+      "end": "2023-07-29",
+      "days": 6,
+      "value": 38.13,
+      "unit": "°C",
+      "severity": "high",
+      "label": "6-day heat spell from Jul 24, peak 38.1 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2023-07-31",
+      "end": "2023-08-01",
+      "days": 2,
+      "value": 32.74,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "2-day heat spell from Jul 31, peak 32.7 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2023-08-03",
+      "end": "2023-08-04",
+      "days": 2,
+      "value": 34.16,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "2-day heat spell from Aug 03, peak 34.2 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2023-08-19",
+      "end": "2023-08-25",
+      "days": 7,
+      "value": 40.16,
+      "unit": "°C",
+      "severity": "high",
+      "label": "7-day heat spell from Aug 19, peak 40.2 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2023-09-01",
+      "end": "2023-09-05",
+      "days": 5,
+      "value": 37.99,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "5-day heat spell from Sep 01, peak 38.0 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2023-09-29",
+      "end": "2023-10-02",
+      "days": 4,
+      "value": 34.0,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "4-day heat spell from Sep 29, peak 34.0 °C"
+    },
+    {
+      "type": "hottest_day",
+      "start": "2023-08-23",
+      "end": "2023-08-23",
+      "days": 1,
+      "value": 40.16,
+      "unit": "°C",
+      "severity": "high",
+      "label": "hottest day Aug 23 at 40.2 °C"
+    },
+    {
+      "type": "last_spring_frost",
+      "start": "2023-04-26",
+      "end": "2023-04-26",
+      "days": 1,
+      "value": -0.25,
+      "unit": "°C",
+      "severity": "info",
+      "label": "last spring frost Apr 26 (-0.2 °C)"
+    },
+    {
+      "type": "first_fall_frost",
+      "start": "2023-10-27",
+      "end": "2023-10-27",
+      "days": 1,
+      "value": -2.89,
+      "unit": "°C",
+      "severity": "info",
+      "label": "first fall frost Oct 27 (-2.9 °C)"
+    },
+    {
+      "type": "dry_spell",
+      "start": "2023-05-15",
+      "end": "2023-05-28",
+      "days": 14,
+      "value": 14.0,
+      "unit": "days",
+      "severity": "moderate",
+      "label": "14-day dry spell from May 15 to May 28"
+    },
+    {
+      "type": "dry_spell",
+      "start": "2023-08-26",
+      "end": "2023-09-09",
+      "days": 15,
+      "value": 15.0,
+      "unit": "days",
+      "severity": "moderate",
+      "label": "15-day dry spell from Aug 26 to Sep 09"
+    },
+    {
+      "type": "ndvi_peak",
+      "start": "2023-08-22",
+      "end": "2023-08-22",
+      "days": 1,
+      "value": 0.893,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "NDVI peak 0.89 on Aug 22"
+    },
+    {
+      "type": "ndvi_greenup",
+      "start": "2023-07-10",
+      "end": "2023-07-10",
+      "days": 1,
+      "value": 0.315,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "rapid green-up 0.30 to 0.62 by Jul 10"
+    },
+    {
+      "type": "ndvi_decline",
+      "start": "2023-10-21",
+      "end": "2023-10-21",
+      "days": 1,
+      "value": -0.612,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "NDVI fell 0.78 to 0.16 by Oct 21"
+    }
+  ],
+  "caption": "533 mm fell from Mar 1 to Nov 30, including 6 days of 25 mm or more, the heaviest 38 mm on Oct 12. 37 days reached 32 °C or more, peaking at 40.2 °C on Aug 23. The longest dry spell ran 15 days, Aug 26 to Sep 09. NDVI peaked at 0.89 on Aug 22 and was 0.20 at the last scene on Nov 12.",
+  "sources": {
+    "boundary": "growers/ia-grower/farms/ia-farm/boundary/field_boundaries.geojson",
+    "weather": "growers/ia-grower/farms/ia-farm/fields/ia-csb-3/weather/daily_weather.csv",
+    "ndvi_dir": "growers/ia-grower/farms/ia-farm/fields/ia-csb-3/satellite/sentinel/2023",
+    "crop": "derived table"
+  }
+}
