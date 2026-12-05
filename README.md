@@ -24,6 +24,59 @@ more power behind them. Expect the 🌱 and 🧬 trees to expand the most over t
 coming releases; their current examples are real and runnable, just fewer than
 what's coming.
 
+## Assignment 3 — field-season storylines
+
+**Skill:** `my-farm-advisor` → [`field-season storyline`](my-farm-advisor/eda/eda-field-season-storyline/GUIDE.md),
+code in `my-farm-advisor/data-pipeline/src/scripts/eda/field_season_storyline/`.
+One PNG per field-year with four panels on a shared Mar 1 – Nov 30 axis:
+Sentinel-2 NDVI, daily precipitation, Tmax/Tmin with hot-day and frost
+shading, and cumulative GDD. Each image has an events JSON/CSV beside it
+(thresholds, detected events, caption); see
+[`reports/assignment-3/README.md`](reports/assignment-3/README.md).
+
+**Field:** `ia-csb-3`, Iowa, Kossuth County, 661.9 ac. Crop is the dominant
+CDL class for each year:
+
+| Year | CDL crop | Dashboard |
+| --- | --- | --- |
+| 2021 | Soybeans | [`ia-csb-3_2021_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2021_season.png) |
+| 2022 | Corn | [`ia-csb-3_2022_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2022_season.png) |
+| 2023 | Soybeans | [`ia-csb-3_2023_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2023_season.png) |
+| 2024 | Corn | [`ia-csb-3_2024_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2024_season.png) |
+| 2025 | Soybeans | [`ia-csb-3_2025_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2025_season.png) |
+
+**Inputs** under `$DATA_PIPELINE_DATA_ROOT/data-pipeline/`:
+`growers/ia-grower/farms/ia-farm/boundary/field_boundaries.geojson`,
+`fields/ia-csb-3/weather/daily_weather.csv`,
+`fields/ia-csb-3/satellite/sentinel/<year>/` red/NIR/SCL bands,
+`derived/tables/ia_<year>_cdl.csv` (2019–2023), and
+`shared/cdl/rasters/CDL_<year>_19.tif` (2024–2025).
+
+**Metrics:** precipitation total, heavy-rain days ≥ 25 mm, hot days ≥ 32 °C,
+frost days ≤ 0 °C, and May–Sep dry spells ≥ 14 days. GDD is the capped average
+with base 50 °F / cap 86 °F (10 / 30 °C), accumulating from Jan 1; each GDD
+panel shows the Mar–Nov total and the May–Sep total that reconciles with
+Assignment 2.
+
+**Rerun:**
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime
+cd "$DATA_PIPELINE_DATA_ROOT/data-pipeline/src"
+"$DATA_PIPELINE_DATA_ROOT/data-pipeline/.venv/bin/python" \
+  -m scripts.eda.field_season_storyline \
+  --field-id ia-csb-3 --years 2021-2025 \
+  --output-dir /path/to/repo/reports/assignment-3/ia-csb-3
+```
+
+**Limitations:** 2019–2020 Sentinel scenes were never acquired, so those years
+are not rendered. There are at most nine clear scenes per year, not a daily
+series. NDVI is recomputed from the red/NIR bands with the L2A BOA offset for
+2022+ and masked to the field polygon — the stored `*_ndvi.tif` is buffered and
+reads about 0.2 low on 2022+ scenes. CDL is a 30 m majority label, weather is
+NASA POWER gridded data, and none of this supports yield, soil, or irrigation
+claims.
+
 ## What the output looks like
 
 Every figure below was rendered by a script in this repository from public,
