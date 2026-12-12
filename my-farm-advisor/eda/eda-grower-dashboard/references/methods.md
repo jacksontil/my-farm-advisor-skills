@@ -55,34 +55,74 @@ risk = 100 * sum(w_i * d_i) / sum(w_i)
 
 | Component | Weight | Deficit |
 | --- | --- | --- |
-| NDVI | 0.40 | 1 - min-max(peak NDVI) |
-| Soil | 0.30 | 1 - min-max(soil score) |
-| Weather | 0.30 | mean of rainfall, heat, dry-spell stresses |
+| NDVI shortfall | 0.60 | `(own_mean - peak) / 0.08`, clipped to 0-1 |
+| Soil | 0.40 | `(best - score) / (best - worst)` inside the grower |
+
+**Weather is not a risk term.** Fields on one farm share a gridded weather
+product, so a rainfall term moves every field together and explains none of the
+field-to-field differences. In this demo, rainfall across the ten fields varies
+by 67 mm in 2023 and 143 mm in 2025 -- less than the year-to-year swing -- while
+the dashboard still has to separate ten fields. Putting weather in the score
+would mostly restate the year, not the field.
+
+The NDVI baseline is the field's **leave-one-out** multi-year mean: the mean of
+its other years, so the year being scored cannot hide inside its own comparison.
+A 0.08 NDVI drop below that mean is full shortfall risk; anything at or above
+the mean scores zero. With a single year on disk the baseline falls back to that
+year, and NDVI contributes nothing.
 
 All components normalise **inside the grower**, so risk is relative: the worst
-field in a good grower can score 60. Min-max with a single value (or identical
-values) assigns 0.5 rather than dividing by zero.
+field in a good grower still scores low in absolute terms. The score answers
+"which field needs attention first", not "how bad is this field".
 
-Weather stress:
+Two consequences worth stating plainly:
 
-- rainfall deficit = inverted min-max of season rainfall;
-- heat = min-max of days with `Tmax >= 32 C`;
-- dry = min-max of the longest May-Sep dry spell.
+- Soil is static, so a soil-limited field carries the same soil points every
+  year; only NDVI moves the ranking between years.
+- Below one point of risk the driver is reported as `none`, because a driver
+  label there would imply a shortfall the data does not show.
 
-The dominant driver is the component with the largest weighted contribution;
+### Wet-season ponding flag
+
+A year counts as wet when season rainfall is at least **+50 mm** above the
+2021-2025 mean (2024 and 2025 in this demo; 2023 is -158 mm). In a wet year, a
+field gets a `ponding` flag when all three hold:
+
+1. the drainage class is poorly drained (drainage subscore <= 45);
+2. peak NDVI is at least 0.02 below the field's own mean;
+3. the year is wet.
+
+The 0.02 floor keeps scene noise from raising a flag. Ponding is a **flag, not a
+score**: it changes the reason and the suggested action, not the risk number,
+because a single season's NDVI dip is weak evidence on its own. These are
+rain-fed fields, so no action ever recommends irrigation; in a wet year the
+action is to walk ponded low spots and check tile outlets.
+
+The dominant driver is the component with the largest weighted contribution, and
 it selects the reason template:
 
-- NDVI: "peak NDVI x (date), +/-y vs the grower median";
-- soil: "soil score s (band): weakest component";
-- weather: rainfall, heat days, and dry-spell length.
+- NDVI: "peak NDVI x (date), +/-y vs its own multi-year mean (m)";
+- soil: "soil score s (band): weakest component, n points below the best field";
+- none: the field is at or above its own NDVI mean with soil at the top.
 
-Actions are fixed strings per driver. No action claims a yield outcome.
+Actions are fixed strings per driver. No action claims a yield outcome, and no
+action suggests irrigation.
 
 ## Findings
 
-Six sentence templates, each emitted only when its inputs exist. Numbers come
-from the same payload the tables use, so the header cannot disagree with the
-panels. The coverage caveat is emitted whenever any field lacks a layer.
+One sentence per template, each emitted only when its inputs exist: crop mix,
+best and worst soil, the drainage note (when every field shares one class),
+NDVI range against own means, the soil-NDVI relationship, weather versus the
+multi-year mean, the top two or three actions, and which variables mattered
+most. Numbers come from the same payload the tables use, so the header cannot
+disagree with the panels. The coverage caveat is emitted whenever any field
+lacks a layer.
+
+The soil-NDVI finding never overstates the correlation. Below five fields it
+says the sample is too small; under `|r| = 0.4` it says there is no clear
+relationship and names `n`; only at `|r| >= 0.4` does it report moderate or
+strong. The scatter follows the same rule and draws a trend line only when the
+relationship is at least moderate.
 
 ## Sampling caveats
 

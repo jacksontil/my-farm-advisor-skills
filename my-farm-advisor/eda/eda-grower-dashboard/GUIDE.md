@@ -113,16 +113,32 @@ A documented 0-100 index, not a lab test:
 | AWC | 20 % | 2 in to 12 in |
 
 Missing components are dropped and the remaining weights renormalised; the
-table shows each raw value, subscore, weight, and contribution. Full formula in
+table shows each raw value, subscore, weight, and contribution. When every field
+shares one drainage class the page says so, because a uniform class cannot
+separate fields. Full formula in
 [`references/soil-health-score.md`](references/soil-health-score.md).
 
 ## Risk ranking
 
-`risk = 40 % NDVI deficit + 30 % soil deficit + 30 % weather stress`, each
-normalised inside the grower (relative ranking, not an absolute rating).
-Weather stress combines rainfall deficit, heat days >= 32 C, and the longest
-May-Sep dry spell. A field with neither NDVI nor soil is **not ranked**; it goes
-to the data-gap table.
+`risk = 60 % NDVI shortfall + 40 % soil deficit`, each scaled inside the grower
+(relative ranking, not an absolute rating).
+
+- **NDVI shortfall** compares a field with *its own* leave-one-out multi-year
+  mean, so a good field in a good year still scores low. A 0.08 NDVI drop is
+  full risk.
+- **Soil deficit** compares a field with the grower's best soil score.
+- **Weather is not scored.** Fields on one farm share a gridded weather product,
+  so a rainfall term would move every field together and explain none of the
+  field-to-field differences. In 2023 the ten fields span 67 mm of rain, against
+  a 158 mm season anomaly.
+
+In a wet year (at least +50 mm vs the mean) a poorly drained field that also fell
+0.02 NDVI below its own mean gets a **Ponding watch** flag: the reason and action
+switch to tile outlets and ponded low spots, but the risk number does not move.
+These fields are rain-fed, so no action ever suggests irrigation.
+
+A field with neither NDVI nor soil is **not ranked**; it goes to the data-gap
+table.
 
 ## Coverage behaviour
 
@@ -133,7 +149,7 @@ count they were computed from.
 
 ## Requirements
 
-- Python: `plotly>=6.0` (satellite raster map layers), `pandas`, `numpy`,
+- Python: `plotly>=6.0`, `pandas`, `numpy`,
   `rasterio`, `shapely`, `pyproj`. Everything except Plotly is already in the
   pipeline requirements.
 - Runtime data: grower boundary, per-field weather, CDL tables or rasters.
@@ -151,8 +167,9 @@ DATA_PIPELINE_DATA_ROOT=/tmp/mfa-tests \
   tests/test_grower_dashboard.py -q
 ```
 
-Offline tests cover the soil score, weather aggregation and anomalies, risk
-ranking, findings, peak-NDVI selection, grower discovery, and the rendered
+Offline tests cover the soil score, weather aggregation and anomalies, the
+own-history risk ranking and ponding flag, findings and the no-irrigation rule,
+scatter zoom/labels, peak-NDVI selection, grower discovery, and the rendered
 HTML. The CLI refuses to write output when a QA gate fails.
 
 ## Files
@@ -170,6 +187,10 @@ HTML. The CLI refuses to write output when a QA gate fails.
 
 - Peak NDVI is a sampled maximum (at most nine scenes per year), not a daily
   curve.
+- Risk separates fields; it is not an absolute severity score. Two fields on
+  identical weather differ only through NDVI and soil.
+- The soil-NDVI correlation is tested on ten points; a weak `r` means "no clear
+  relationship", not proof that soil does not matter.
 - The map is a county-scale regional view with a static basemap: fields stay in
   their true positions, so widely separated fields appear as small polygons.
   Hover and the labels identify them; there is no pan or zoom.

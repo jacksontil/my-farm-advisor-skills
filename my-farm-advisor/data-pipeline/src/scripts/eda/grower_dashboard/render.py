@@ -49,14 +49,18 @@ _TEMPLATE = """<!DOCTYPE html>
   th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.field { white-space: nowrap; }
   .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
   .pill.good { background: #E8F5E9; color: #1B5E20; }
   .pill.fair { background: #F1F8E9; color: #33691E; }
   .pill.watch { background: #FFF8E1; color: #8D6E00; }
   .pill.poor { background: #FFEBEE; color: #B71C1C; }
   .pill.driver, .pill.ndvi, .pill.soil, .pill.weather { background: #EEF3F8; color: #1A4971; }
+  .pill.ponding { background: #E3F2FD; color: #0D47A1; }
+  .pill.none { background: #F5F5F5; color: #616161; }
   .pill.no-data { background: #F5F5F5; color: #616161; }
   td .pill { text-transform: capitalize; }
+  .note-text { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
   .chart { width: 100%; }
   footer { max-width: 1280px; margin: 0 auto 40px; padding: 0 28px; color: var(--muted); font-size: 12.5px; }
   footer ul { margin: 6px 0 0; padding-left: 18px; }
@@ -112,10 +116,12 @@ _TEMPLATE = """<!DOCTYPE html>
   <section>
     <h2>Soil health components <small>Weighted 0-100 score</small></h2>
     <table id="soil-table"></table>
+    <p class="note-text" id="soil-note"></p>
   </section>
 
   <section>
-    <h2>Fields to watch <small>Ranked by relative risk</small></h2>
+    <h2>Fields to watch <small>Ranked by NDVI shortfall vs own multi-year mean and soil score</small></h2>
+    <p class="note-text" id="risk-note"></p>
     <table id="risk-table"></table>
   </section>
 
@@ -142,6 +148,10 @@ function fmt(value, digits = 0) {
   if (value === null || value === undefined) return "n/a";
   return Number(value).toLocaleString(undefined, {minimumFractionDigits: digits, maximumFractionDigits: digits});
 }
+function signed(value, digits = 0) {
+  if (value === null || value === undefined) return "n/a";
+  return (value >= 0 ? "+" : "-") + fmt(Math.abs(value), digits);
+}
 function pill(text) {
   const cls = String(text).toLowerCase().replace(/\\s+/g, "-");
   return `<span class="pill ${esc(cls)}">${esc(text)}</span>`;
@@ -152,9 +162,9 @@ function renderKpis(data) {
   const cards = [
     ["Fields", fmt(k.field_count), `${fmt(k.acres, 0)} ac total`],
     ["Avg peak NDVI", k.avg_ndvi === null ? "n/a" : fmt(k.avg_ndvi, 2), `${k.ndvi_n} of ${k.field_count} fields`],
-    ["Avg rainfall", `${fmt(k.avg_rain_mm, 0)} mm`, `Mar-Nov, ${fmt(k.rain_anomaly_mm, 0)} mm vs mean`],
+    ["Avg rainfall", `${fmt(k.avg_rain_mm, 0)} mm`, `Mar-Nov, ${signed(k.rain_anomaly_mm, 0)} mm vs mean`],
     ["Avg soil score", k.avg_soil === null ? "n/a" : `${fmt(k.avg_soil, 0)}/100`, `${k.soil_n} of ${k.field_count} fields`],
-    ["GDD", fmt(k.gdd_total, 0), `${k.gdd_anomaly >= 0 ? "+" : ""}${fmt(k.gdd_anomaly, 0)} vs mean`],
+    ["GDD", fmt(k.gdd_total, 0), `${signed(k.gdd_anomaly, 0)} vs mean`],
   ];
   document.getElementById("kpis").innerHTML = cards.map(([label, value, note]) => `
     <div class="kpi"><div class="label">${esc(label)}</div>
@@ -178,7 +188,8 @@ function renderSoil(data) {
       const item = c[key];
       const raw = item.unit === "%" ? `${fmt(item.raw, 2)} %`
         : item.unit === "in" ? `${fmt(item.raw, 1)} in`
-        : item.raw === null ? "-" : esc(item.raw);
+        : item.raw === null || item.raw === undefined ? "-"
+        : typeof item.raw === "number" ? fmt(item.raw, 2) : esc(item.raw);
       return `<td class="num">${raw}<br><span class="muted">${fmt(item.score, 0)} pts &middot; ${fmt(item.weight, 0)}%</span></td>`;
     };
     return `<tr>
@@ -191,21 +202,32 @@ function renderSoil(data) {
     </tr>`;
   }).join("");
   document.getElementById("soil-table").innerHTML = head + `<tbody>${rows}</tbody>`;
+  const note = document.getElementById("soil-note");
+  note.textContent = data.soil_note || "";
+  note.style.display = data.soil_note ? "" : "none";
 }
 
 function renderRisk(data) {
+  document.getElementById("risk-note").textContent = data.risk_note || "";
+  const drivers = {ndvi: "NDVI", soil: "Soil", none: "None", weather: "Weather"};
+  const flagLabels = {ponding: "Ponding watch"};
   const head = `<thead><tr>
     <th>#</th><th>Field</th><th>Crop</th><th>Risk</th><th>Driver</th><th>Why</th><th>Suggested action</th>
   </tr></thead>`;
-  const rows = data.risk_table.map((row, index) => `<tr>
+  const rows = data.risk_table.map((row, index) => {
+    const crop = row.crop && typeof row.crop === "object" ? row.crop.name : row.crop;
+    const flags = (row.flags || []).map(flag =>
+      ` <span class="pill ${esc(flag)}">${esc(flagLabels[flag] || flag)}</span>`).join("");
+    return `<tr>
     <td class="num">${index + 1}</td>
-    <td><b>${esc(row.field_id)}</b><br><span class="muted">${fmt(row.acres, 0)} ac</span></td>
-    <td>${esc(row.crop || "unknown")}</td>
+    <td class="field"><b>${esc(row.field_id)}</b><br><span class="muted">${fmt(row.acres, 0)} ac</span></td>
+    <td>${esc(crop || "unknown")}</td>
     <td class="num">${fmt(row.risk, 0)}</td>
-    <td>${pill(row.dominant_driver)}</td>
+    <td>${pill(drivers[row.dominant_driver] || row.dominant_driver)}${flags}</td>
     <td>${esc(row.reason)}</td>
     <td>${esc(row.action)}</td>
-  </tr>`).join("");
+  </tr>`;
+  }).join("");
   document.getElementById("risk-table").innerHTML = head + `<tbody>${rows || '<tr><td colspan="7" class="muted">No field has both a growth and soil signal this year.</td></tr>'}</tbody>`;
 }
 
@@ -239,13 +261,13 @@ function render(year) {
   renderRisk(data);
   renderGaps(data);
   document.getElementById("year-note").textContent =
-    `${data.kpis.field_count} fields &middot; ${fmt(data.kpis.acres, 0)} ac`;
+    `${data.kpis.field_count} fields · ${fmt(data.kpis.acres, 0)} ac`;
 }
 
 (function init() {
   const meta = PAYLOAD.meta;
   document.getElementById("subtitle").textContent =
-    `${meta.grower} &middot; ${meta.farm} &middot; ${meta.field_count} fields`;
+    `${meta.grower} · ${meta.farm} · ${meta.field_count} fields`;
   const select = document.getElementById("year");
   select.innerHTML = YEARS.map(y => `<option value="${y}">${y}</option>`).join("");
   select.value = YEARS[YEARS.length - 1];
@@ -256,6 +278,8 @@ function render(year) {
     "Peak NDVI is the maximum polygon-masked Sentinel-2 scene mean between Jun 1 and Aug 31, " +
     "recomputed from red/NIR with the L2A BOA offset for 2022+ scenes. GDD uses the capped-average " +
     "method (base 10 C / cap 30 C). The soil score is a documented weighted index, not a lab test. " +
+    "Risk ranks NDVI shortfall against each field's own multi-year mean and soil score; weather " +
+    "is not scored because fields share it. These are rain-fed fields. " +
     "The satellite basemap is an Esri World Imagery mosaic embedded at build time; " +
     "this page needs no network access.";
   render(select.value);

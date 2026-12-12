@@ -32,7 +32,7 @@ os.environ.setdefault(
 )
 os.environ["GROWER_DASHBOARD_SKIP_BASEMAP"] = "1"
 
-from scripts.eda.grower_dashboard import risk, soil_health, weather  # noqa: E402
+from scripts.eda.grower_dashboard import dashboard, findings, risk, soil_health, weather  # noqa: E402
 from scripts.eda.grower_dashboard.dashboard import build_payload  # noqa: E402
 from scripts.eda.grower_dashboard.findings import build_findings  # noqa: E402
 from scripts.eda.grower_dashboard.load import discover_grower  # noqa: E402
@@ -190,16 +190,148 @@ def test_risk_ranks_low_ndvi_low_soil_first_and_skips_gaps():
         {"field_id": "c", "acres": 100.0, "crop": None, "ndvi": None, "soil": None,
          "missing": ["Sentinel scenes", "SSURGO soil"]},
     ]
-    weather_metrics = {
-        "a": {"rain_mm": 600.0, "hot_days": 10, "longest_dry_spell_days": 8},
-        "b": {"rain_mm": 400.0, "hot_days": 25, "longest_dry_spell_days": 20},
-    }
-    rows = risk.build_risk_rows(records, weather_metrics)
+    rows = risk.build_risk_rows(records, {"a": 0.85, "b": 0.85})
     assert [row["field_id"] for row in rows] == ["b", "a"]
     assert rows[0]["risk"] > rows[1]["risk"]
     assert rows[0]["reason"] and rows[0]["action"]
+    assert rows[0]["crop"] == "Soybeans"
     gaps = risk.gap_rows(records)
     assert gaps == [{"field_id": "c", "acres": 100.0, "missing": "Sentinel scenes, SSURGO soil"}]
+
+
+def _soil(score: float, drainage: str = "Poorly drained") -> dict:
+    return {
+        "score": score,
+        "band": soil_health.band_for(score),
+        "components": {
+            "organic_matter": {"label": "Organic matter", "raw": 3.0, "unit": "%", "score": 55.0},
+            "drainage": {"label": "Drainage", "raw": drainage, "unit": "",
+                         "score": soil_health.drainage_score(drainage)},
+        },
+    }
+
+
+def test_risk_uses_own_history_not_weather():
+    # Both fields have good soil; only "falling" is below its own multi-year mean.
+    records = [
+        {"field_id": "falling", "acres": 100.0, "crop": {"name": "Corn"},
+         "ndvi": {"value": 0.80, "date": "2023-07-10"}, "soil": _soil(80.0), "missing": []},
+        {"field_id": "steady", "acres": 100.0, "crop": {"name": "Corn"},
+         "ndvi": {"value": 0.90, "date": "2023-07-10"}, "soil": _soil(70.0), "missing": []},
+    ]
+    rows = risk.build_risk_rows(records, {"falling": 0.90, "steady": 0.90})
+    assert [row["field_id"] for row in rows] == ["falling", "steady"]
+    assert rows[0]["dominant_driver"] == "ndvi"
+    assert rows[0]["ndvi_delta"] == pytest.approx(-0.10)
+    assert "+0.00" not in rows[1]["reason"]
+
+
+def test_wet_year_flags_ponding_and_never_suggests_irrigation():
+    records = [
+        {"field_id": "dip", "acres": 100.0, "crop": {"name": "Corn"},
+         "ndvi": {"value": 0.80, "date": "2023-07-10"}, "soil": _soil(75.0), "missing": []},
+        {"field_id": "fine", "acres": 100.0, "crop": {"name": "Corn"},
+         "ndvi": {"value": 0.92, "date": "2023-07-10"}, "soil": _soil(75.0), "missing": []},
+    ]
+    baselines = {"dip": 0.90, "fine": 0.90}
+    dry = risk.build_risk_rows(records, baselines, wet_year=False)
+    wet = risk.build_risk_rows(records, baselines, wet_year=True)
+    assert dry[0]["flags"] == []
+    assert wet[0]["field_id"] == "dip"
+    assert wet[0]["flags"] == ["ponding"]
+    assert "tile outlets" in wet[0]["action"]
+    assert "ponding" in wet[0]["reason"]
+    for row in wet + dry:
+        assert "irrigation" not in row["action"].lower()
+    assert risk.is_wet_year(173.0) and not risk.is_wet_year(-158.0)
+
+
+def test_scatter_zooms_labels_and_words_weak_correlation_plainly():
+    records = [
+        {"field_id": f"f{index}", "acres": 100.0, "crop": {"name": "Corn"},
+         "ndvi": {"value": 0.84 + index * 0.005, "date": "2023-07-10"},
+         "soil": _soil(60.0 + index * 3.0), "missing": []}
+        for index in range(8)
+    ]
+    weak = {"r": -0.11, "n": 8, "slope": -0.001, "intercept": 0.90}
+    figure = dashboard._scatter_figure(records, weak)
+    layout = figure["layout"]
+    assert "no clear relationship (n = 8)" in layout["title"]["text"]
+    assert layout["xaxis"]["range"][0] > 50  # zoomed, not 0-105
+    assert layout["xaxis"]["range"][1] < 95
+    assert layout["yaxis"]["range"][0] > 0.5
+    assert figure["data"][0]["mode"] == "markers+text"
+    assert set(figure["data"][0]["text"]) == {record["field_id"] for record in records}
+    # A flat line would imply a trend the data does not support.
+    assert len(figure["data"]) == 1
+
+
+def test_scatter_labels_move_around_crowded_points():
+    # Two fields at the same coordinates must not get identical label slots.
+    rows = [
+        {"field_id": "left", "acres": 300.0,
+         "ndvi": {"value": 0.90}, "soil": {"score": 70.0}},
+        {"field_id": "right", "acres": 300.0,
+         "ndvi": {"value": 0.90}, "soil": {"score": 70.0}},
+    ]
+    positions = dashboard._label_positions(rows, [68.0, 72.0], [0.88, 0.92])
+    assert positions[0] != positions[1]
+    assert all(position in dashboard.LABEL_OFFSETS for position in positions)
+
+
+def test_relationship_text_separates_noise_from_signal():
+    assert "no clear relationship" in findings.relationship_text({"r": 0.1, "n": 10})
+    assert "moderate positive" in findings.relationship_text({"r": 0.55, "n": 10})
+    assert "strong negative" in findings.relationship_text({"r": -0.8, "n": 10})
+    assert "too few fields" in findings.relationship_text({"r": 0.9, "n": 3})
+    assert findings.relationship_is_meaningful({"r": 0.1, "n": 10}) is False
+    assert findings.relationship_is_meaningful({"r": 0.55, "n": 10}) is True
+
+
+def test_findings_add_actions_and_what_mattered():
+    records = [
+        {"field_id": "a", "acres": 100.0, "crop": {"name": "Corn"},
+         "ndvi": {"value": 0.80, "date": "2023-07-10"}, "soil": _soil(55.0)},
+        {"field_id": "b", "acres": 100.0, "crop": {"name": "Soybeans"},
+         "ndvi": {"value": 0.92, "date": "2023-07-10"}, "soil": _soil(78.0)},
+    ]
+    rows = risk.build_risk_rows(records, {"a": 0.90, "b": 0.90})
+    sentences = build_findings(
+        grower_name="test-grower",
+        year=2023,
+        field_count=2,
+        acres=200.0,
+        crops={"a": {"name": "Corn"}, "b": {"name": "Soybeans"}},
+        records=records,
+        correlation={"r": 0.11, "n": 8},
+        weather={"a": {"rain_mm": 560.0, "hot_days": 5}, "b": {"rain_mm": 540.0, "hot_days": 5}},
+        anomaly={"rain_mm": 20.0, "baseline_years": [2021, 2022, 2023]},
+        risk_rows=rows,
+        ndvi_baselines={"a": 0.90, "b": 0.90},
+        soil_note_text="All 2 fields are Webster, poorly drained (typically tile-drained).",
+        wet_year=False,
+    )
+    text = " ".join(sentences)
+    assert "Top actions:" in text
+    assert "What mattered most:" in text
+    assert "no clear relationship" in text
+    assert "irrigation" not in text.lower()
+    assert "+" in text  # positive anomalies carry a sign
+
+
+def test_soil_note_explains_uniform_drainage():
+    records = [
+        {"field_id": "a", "soil": {**_soil(70.0), "dominant_soil": "Webster"}},
+        {"field_id": "b", "soil": {**_soil(60.0), "dominant_soil": "Webster"}},
+    ]
+    note = findings.soil_note(records)
+    assert "Webster" in note and "poorly drained" in note
+    assert "does not separate fields" in note
+    mixed = [
+        {"field_id": "a", "soil": {**_soil(70.0), "dominant_soil": "Webster"}},
+        {"field_id": "b", "soil": {**_soil(60.0, "Well drained"), "dominant_soil": "Clarion"}},
+    ]
+    assert findings.soil_note(mixed) is None
 
 
 def test_findings_are_measured_and_disclose_gaps():
@@ -291,12 +423,22 @@ def test_payload_and_html_are_self_contained(tmp_path: Path):
     assert block["kpis"]["field_count"] == 1
     assert block["kpis"]["ndvi_n"] == 1
     assert block["risk_table"][0]["field_id"] == "test-csb-1"
+    # Crop reaches the table as a name, never a nested object.
+    assert block["risk_table"][0]["crop"] == "Corn"
+    assert block["soil_note"] and "poorly drained" in block["soil_note"]
+    assert block["risk_note"] and "rain-fed" in block["risk_note"]
+    scatter = block["figures"]["scatter"]
+    assert scatter["data"][0]["mode"] == "markers+text"
 
     html_path = write_dashboard(payload, tmp_path / "out" / "dash.html", "Test dashboard")
     document = html_path.read_text(encoding="utf-8")
     for marker in ("Findings", "Key numbers", 'id="map"', 'id="ndvi"', 'id="scatter"',
-                   'id="weather"', 'id="soil-table"', 'id="risk-table"', 'id="year"'):
+                   'id="weather"', 'id="soil-table"', 'id="risk-table"', 'id="year"',
+                   'id="soil-note"', 'id="risk-note"'):
         assert marker in document
+    # Header text is written with textContent, so an HTML entity would be literal.
+    assert "&middot;" not in document.split("function esc")[1].split("function renderKpis")[0]
+    assert "signed(k.rain_anomaly_mm" in document
     assert str(tmp_path) not in document
     assert "file://" not in json.dumps(payload)
     assert "Plotly.react" in document

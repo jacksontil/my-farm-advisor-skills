@@ -56,8 +56,11 @@ Unknown or missing drainage is dropped, not scored as zero.
 
 ## Sensitivity
 
-- Iowa demo fields are all "Poorly drained" and pH 7.15-7.32, so the ranking is
-  driven mainly by organic matter and AWC.
+- Iowa demo fields are all Webster, "Poorly drained", and pH 7.15-7.32, so
+  drainage contributes the same 40-point subscore to every field and the ranking
+  is driven by organic matter and AWC. Because the class is uniform, the page
+  states that drainage does not differentiate these fields; it still matters for
+  the wet-season ponding flag and for the suggested actions.
 - Changing the drainage weight from 20 % to 40 % reorders fields whose scores
   are within ~5 points. The components table exists so a reviewer can see that
   instead of trusting the total.

@@ -309,17 +309,151 @@ def _ndvi_figure(records: list[dict], crops: dict[str, dict]) -> dict:
     return figure.to_plotly_json()
 
 
+def _marker_size(record: dict) -> float:
+    """Marker diameter in px, scaled by acres and capped for legibility."""
+
+    return max(10.0, min(26.0, float(record["acres"]) / 30.0))
+
+
+LABEL_OFFSETS = (
+    "top center",
+    "bottom center",
+    "middle right",
+    "middle left",
+    "top right",
+    "bottom right",
+    "top left",
+    "bottom left",
+)
+
+
+def _label_rect(position: str, cx: float, cy: float, radius: float, width: float, height: float):
+    """Label box in pixel coordinates (y grows downwards)."""
+
+    half_w, half_h = width / 2.0, height / 2.0
+    if position == "top center":
+        return (cx - half_w, cy - radius - height, cx + half_w, cy - radius)
+    if position == "bottom center":
+        return (cx - half_w, cy + radius, cx + half_w, cy + radius + height)
+    if position == "middle right":
+        return (cx + radius, cy - half_h, cx + radius + width, cy + half_h)
+    if position == "middle left":
+        return (cx - radius - width, cy - half_h, cx - radius, cy + half_h)
+    if position == "top right":
+        return (cx + radius * 0.7, cy - radius * 0.7 - height,
+                cx + radius * 0.7 + width, cy - radius * 0.7)
+    if position == "bottom right":
+        return (cx + radius * 0.7, cy + radius * 0.7,
+                cx + radius * 0.7 + width, cy + radius * 0.7 + height)
+    if position == "top left":
+        return (cx - radius * 0.7 - width, cy - radius * 0.7 - height,
+                cx - radius * 0.7, cy - radius * 0.7)
+    return (cx - radius * 0.7 - width, cy + radius * 0.7,
+            cx - radius * 0.7, cy + radius * 0.7 + height)
+
+
+def _overlap(first, second) -> float:
+    width = min(first[2], second[2]) - max(first[0], second[0])
+    height = min(first[3], second[3]) - max(first[1], second[1])
+    return width * height if width > 0 and height > 0 else 0.0
+
+
+def _label_positions(
+    rows: list[dict],
+    x_range: list[float],
+    y_range: list[float],
+    width: float = 520.0,
+    height: float = 250.0,
+    font_px: float = 9.0,
+) -> list[str]:
+    """Greedy per-point label placement so field names do not collide.
+
+    Plotly exposes no automatic label de-confliction for scatter text, so label
+    boxes and marker discs are laid out in an approximate pixel frame (the
+    panel's plot area) and each point takes the first candidate position that
+    overlaps nothing already placed.
+    """
+
+    x0, x1 = x_range
+    y0, y1 = y_range
+    scale_x = width / max(1e-9, x1 - x0)
+    scale_y = height / max(1e-9, y1 - y0)
+    char_width = font_px * 0.58
+    text_height = font_px * 1.35
+
+    centres = [
+        (
+            (record["soil"]["score"] - x0) * scale_x,
+            height - (record["ndvi"]["value"] - y0) * scale_y,
+            _marker_size(record) / 2.0,
+        )
+        for record in rows
+    ]
+    marker_boxes = [
+        (cx - radius, cy - radius, cx + radius, cy + radius)
+        for cx, cy, radius in centres
+    ]
+
+    placed: list[tuple[float, float, float, float]] = []
+    positions: list[str | None] = [None] * len(rows)
+    # Large markers first: they have the least free space around them.
+    for index in sorted(range(len(rows)), key=lambda item: -centres[item][2]):
+        cx, cy, radius = centres[index]
+        label_width = char_width * len(rows[index]["field_id"]) + 2.0
+        best, best_cost = None, None
+        best_rect = None
+        for offset in LABEL_OFFSETS:
+            rect = _label_rect(offset, cx, cy, radius, label_width, text_height)
+            cost = sum(_overlap(rect, box) for box in placed)
+            cost += sum(
+                _overlap(rect, box)
+                for position, box in enumerate(marker_boxes)
+                if position != index
+            )
+            # Keep the label inside the panel even if that means a small overlap.
+            outside = (
+                max(0.0, -rect[0]) + max(0.0, rect[2] - width)
+                + max(0.0, -rect[1]) + max(0.0, rect[3] - height)
+            )
+            cost += outside * 40.0
+            if cost <= 0.0:
+                best, best_rect = offset, rect
+                break
+            if best_cost is None or cost < best_cost:
+                best, best_cost, best_rect = offset, cost, rect
+        positions[index] = best or "top center"
+        placed.append(best_rect)
+
+    return [position or "top center" for position in positions]
+
+
 def _scatter_figure(records: list[dict], correlation: dict | None) -> dict:
     rows = [record for record in records if record.get("ndvi") and record.get("soil")]
     figure = go.Figure()
+    x_range = [0.0, 105.0]
+    y_range = [0.0, 1.05]
     if rows:
+        soils = [record["soil"]["score"] for record in rows]
+        peaks = [record["ndvi"]["value"] for record in rows]
+        # Zoom to the data, with a minimum span so a single field or a tight
+        # cluster does not collapse the axes.
+        x_pad = max(2.0, 0.10 * (max(soils) - min(soils)))
+        y_pad = max(0.015, 0.12 * (max(peaks) - min(peaks)))
+        x_range = [max(0.0, min(soils) - x_pad), min(100.0, max(soils) + x_pad)]
+        y_range = [max(0.0, min(peaks) - y_pad), min(1.0, max(peaks) + y_pad)]
+
+        positions = _label_positions(rows, x_range, y_range)
         figure.add_trace(
             go.Scatter(
-                x=[record["soil"]["score"] for record in rows],
-                y=[record["ndvi"]["value"] for record in rows],
-                mode="markers",
+                x=soils,
+                y=peaks,
+                mode="markers+text",
+                text=[record["field_id"] for record in rows],
+                textposition=positions,
+                textfont={"size": 9, "color": "#37474F"},
+                cliponaxis=False,
                 marker={
-                    "size": [max(10, min(26, record["acres"] / 30)) for record in rows],
+                    "size": [_marker_size(record) for record in rows],
                     "color": COLORS["ndvi"],
                     "line": {"width": 1, "color": "#ffffff"},
                 },
@@ -340,12 +474,11 @@ def _scatter_figure(records: list[dict], correlation: dict | None) -> dict:
                 ),
             )
         )
-        if correlation and correlation["n"] >= 2:
-            xs = [min(record["soil"]["score"] for record in rows), max(record["soil"]["score"] for record in rows)]
+        if findings.relationship_is_meaningful(correlation):
             figure.add_trace(
                 go.Scatter(
-                    x=xs,
-                    y=[correlation["intercept"] + correlation["slope"] * x for x in xs],
+                    x=x_range,
+                    y=[correlation["intercept"] + correlation["slope"] * x for x in x_range],
                     mode="lines",
                     line={"dash": "dash", "color": "#616161"},
                     hoverinfo="skip",
@@ -354,15 +487,13 @@ def _scatter_figure(records: list[dict], correlation: dict | None) -> dict:
             )
     figure.update_layout(
         title={
-            "text": (
-                "Soil score vs peak NDVI"
-                + (f"  (r = {correlation['r']:.2f}, n = {correlation['n']})" if correlation else "")
-            ),
+            "text": "Soil score vs peak NDVI"
+            + (f": {findings.relationship_text(correlation)}" if correlation else ""),
             "x": 0.02,
             "xanchor": "left",
         },
-        xaxis={"title": "Soil health score (0-100)", "range": [0, 105]},
-        yaxis={"title": "Peak NDVI", "range": [0, 1.05]},
+        xaxis={"title": "Soil health score (0-100)", "range": x_range},
+        yaxis={"title": "Peak NDVI", "range": y_range},
         margin={"l": 70, "r": 30, "t": 50, "b": 55},
         height=340,
         plot_bgcolor="white",
@@ -422,6 +553,9 @@ def _weather_figure(grower_year: dict, base: dict, anomaly: dict, year: int) -> 
             y=rain_anom,
             name="Anomaly",
             marker_color=["#0072B2" if value >= 0 else "#D55E00" for value in rain_anom],
+            text=[f"{value:+.0f}" if abs(value) >= 0.5 else "" for value in rain_anom],
+            textposition="outside",
+            cliponaxis=False,
             hovertemplate="%{x}: %{y:+.0f} mm<extra></extra>",
             showlegend=False,
         ),
@@ -504,13 +638,23 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
         else fetch_basemap(view["lonlat_bbox"])
     )
     crops_by_year = {year: crop_for_year(grower, year) for year in years}
-    ndvi_by_year = {
+    # NDVI history is needed for every supported year: the risk ranking compares
+    # a field with its own multi-year mean, not just with its neighbours.
+    ndvi_all_years = {
         year: {
             item.field_id: ndvi.field_peak_ndvi(item.field_dir, year)
             for item in grower.fields
         }
-        for year in years
+        for year in YEARS
     }
+    ndvi_series = {
+        item.field_id: {
+            year: (ndvi_all_years[year].get(item.field_id) or {}).get("value")
+            for year in YEARS
+        }
+        for item in grower.fields
+    }
+    ndvi_by_year = {year: ndvi_all_years[year] for year in years}
     # The climatology baseline always uses every complete year on disk, not
     # only the years being rendered, so a single-year run still compares
     # against the multi-year mean.
@@ -552,6 +696,8 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
             )
 
         anomaly = weather_mod.anomalies(grower_weather, year)
+        wet_year = risk.is_wet_year(anomaly["rain_mm"])
+        baselines = risk.ndvi_baselines(ndvi_series, year)
         correlation = _pearson(
             [
                 (record["soil"]["score"], record["ndvi"]["value"])
@@ -559,8 +705,9 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
                 if record.get("soil") and record.get("ndvi")
             ]
         )
-        risk_rows = risk.build_risk_rows(records, weather_by_year[year])
+        risk_rows = risk.build_risk_rows(records, baselines, wet_year=wet_year)
         gaps = risk.gap_rows(records)
+        note = findings.soil_note(records)
 
         ndvi_values = [record["ndvi"]["value"] for record in records if record.get("ndvi")]
         soil_values = [record["soil"]["score"] for record in records if record.get("soil")]
@@ -604,7 +751,10 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
                 for record in records
             ],
             "soil_table": _soil_table(records),
+            "soil_note": note,
             "risk_table": risk_rows,
+            "risk_note": risk.risk_note(wet_year),
+            "wet_year": wet_year,
             "gap_table": gaps,
             "findings": findings.build_findings(
                 grower_name=f"{grower.slug.split('-')[0].upper()} grower",
@@ -616,6 +766,10 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
                 correlation=correlation,
                 weather=weather_by_year[year],
                 anomaly=anomaly,
+                risk_rows=risk_rows,
+                ndvi_baselines=baselines,
+                soil_note_text=note,
+                wet_year=wet_year,
             ),
         }
 
