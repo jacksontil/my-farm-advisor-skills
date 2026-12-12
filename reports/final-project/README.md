@@ -1,0 +1,55 @@
+# Final project — grower dashboard
+
+The grower dashboard for the Iowa prototype grower (`ia-grower`, 10 fields,
+6,409.2 ac, Kossuth County, 2021–2025). Full write-up:
+[`../../DASHBOARD_INFO.md`](../../DASHBOARD_INFO.md).
+
+## Where the page is
+
+The generated dashboard lives in the runtime data root, not in this repository:
+
+```text
+$DATA_PIPELINE_DATA_ROOT/data-pipeline/shared/eda/grower-dashboard/ia-grower/
+  ia-grower_dashboard.html          ~5.7 MB, self-contained, no network
+  ia-grower_dashboard_fields.csv    tidy per-field-year table
+  ia-grower_dashboard_manifest.json inputs, QA, and the command that ran
+```
+
+`ia-grower_dashboard.html` is **deliberately not tracked here**. Generated
+outputs outside skill example fixtures are excluded by
+[`ASSET_POLICY.md`](../../ASSET_POLICY.md): repository content is instructions,
+scripts, and small fixtures, never operational data or rendered runtime
+artifacts. A build of a second grower would add megabytes to every clone for a
+file that one command regenerates.
+
+## Regenerating it
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime
+cd "$DATA_PIPELINE_DATA_ROOT/data-pipeline/src"
+
+"$DATA_PIPELINE_DATA_ROOT/data-pipeline/.venv/bin/python" \
+  -m scripts.eda.grower_dashboard \
+  --grower ia-grower \
+  --years 2021-2025
+```
+
+Requires `plotly>=6.0` in addition to the pipeline environment. The build fetches
+Esri World Imagery tiles once to embed the basemap; the resulting page needs no
+network at view time. Point `--grower` at any slug under
+`$DATA_PIPELINE_DATA_ROOT/data-pipeline/growers/` to build another grower's
+dashboard.
+
+## What to look at
+
+- The **field map** — soil score on a red-to-green ramp over embedded imagery.
+- The **soil components table** — each field's score broken into organic matter,
+  pH, drainage, and AWC with weights and contributions, so the 0–100 index is
+  auditable rather than a black box.
+- The **fields to watch** table for 2024 and 2025 — wet-year ponding checks on
+  `ia-csb-5`, `ia-csb-6`, and `ia-csb-4` (2024) and `ia-csb-6` (2025), capped at
+  the three worst-affected fields.
+- The **soil vs NDVI scatter** — no trend line is drawn, because |r| never
+  reaches 0.4 with n = 10.
+
+Method and limits: [`../../my-farm-advisor/eda/eda-grower-dashboard/GUIDE.md`](../../my-farm-advisor/eda/eda-grower-dashboard/GUIDE.md).

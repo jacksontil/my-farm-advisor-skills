@@ -77,6 +77,26 @@ reads about 0.2 low on 2022+ scenes. CDL is a 30 m majority label, weather is
 NASA POWER gridded data, and none of this supports yield, soil, or irrigation
 claims.
 
+## Final project — grower dashboard
+
+**Skill:** `my-farm-advisor` → [`grower dashboard`](my-farm-advisor/eda/eda-grower-dashboard/GUIDE.md),
+code in `my-farm-advisor/data-pipeline/src/scripts/eda/grower_dashboard/`.
+One self-contained HTML page per grower: every field on one map, a crop-year
+dropdown, soil health, risk ranking, weather panels, and generated findings.
+No server and no network — the page embeds its payload and its basemap.
+
+**Prototype:** `ia-grower`, Iowa, Kossuth County, 10 fields, 6,409.2 ac,
+2021–2025, built from grower boundaries, Sentinel-2 NDVI, NASA POWER weather,
+SSURGO soil, and CDL crop labels.
+
+The write-up — dataset, section-by-section page guide, the 0–100 soil score
+formula with a worked example, the analysis of what the five years show, and
+the AI usage record — is [`DASHBOARD_INFO.md`](DASHBOARD_INFO.md). The rendered
+HTML is regenerated at runtime rather than tracked here, per
+[`ASSET_POLICY.md`](ASSET_POLICY.md); see
+[`reports/final-project/README.md`](reports/final-project/README.md) for the
+path and the build command.
+
 ## What the output looks like
 
 Every figure below was rendered by a script in this repository from public,

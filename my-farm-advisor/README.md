@@ -356,6 +356,45 @@ The subskill writes 8 static PNG figures, the summary/test/QA tables, and a
 manifest to `${DATA_PIPELINE_DATA_ROOT}/data-pipeline/shared/eda/assignment2/`;
 the report copies only the figures and curated tables beside the HTML.
 
+## Grower dashboard
+
+One self-contained HTML page per grower: every field, one crop year at a time,
+with a year switcher, a field map over embedded imagery, soil health, risk
+ranking, weather panels, and generated findings. The page needs no network —
+the basemap mosaic is embedded at build time. Full contract in
+[`eda/eda-grower-dashboard/GUIDE.md`](eda/eda-grower-dashboard/GUIDE.md).
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime
+cd "$DATA_PIPELINE_DATA_ROOT/data-pipeline/src"
+
+"$DATA_PIPELINE_DATA_ROOT/data-pipeline/.venv/bin/python" \
+  -m scripts.eda.grower_dashboard \
+  --grower ia-grower \
+  --years 2021-2025
+```
+
+**Choosing a grower.** `--grower` takes a grower slug that must exist as
+`growers/<slug>/` under `$DATA_PIPELINE_DATA_ROOT/data-pipeline/`; the farm and
+its fields are discovered from that tree. `--years` accepts a range
+(`2021-2025`) or a list (`2023,2025`), and the page's dropdown defaults to the
+latest year. Fields missing a layer still appear on the map and in the KPIs;
+they are excluded from the scored panels and listed under "Data gaps".
+
+**Output.** Written under
+`$DATA_PIPELINE_DATA_ROOT/data-pipeline/shared/eda/grower-dashboard/<grower>/`,
+never into the repository and never inside the grower directory:
+
+| File | Contents |
+| --- | --- |
+| `<grower>_dashboard.html` | the dashboard, self-contained |
+| `<grower>_dashboard_fields.csv` | tidy per-field-year table |
+| `<grower>_dashboard_manifest.json` | inputs, QA, and the command that ran |
+
+**Dependencies.** `plotly>=6.0` on top of the pipeline environment (`pandas`,
+`numpy`, `rasterio`, `shapely`, `pyproj`). SSURGO and Sentinel scenes are
+needed for the scored panels; the CDL table or raster supplies the crop label.
+
 ## Data and Runtime Notes
 
 - This skill suite ships large supporting examples and shared data assets.
