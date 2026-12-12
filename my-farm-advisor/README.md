@@ -402,6 +402,31 @@ never into the repository and never inside the grower directory:
 `numpy`, `rasterio`, `shapely`, `pyproj`). SSURGO and Sentinel scenes are
 needed for the scored panels; the CDL table or raster supplies the crop label.
 
+**Publishing.** The built page is hosted at
+**https://dashboard.tillemafarms.com/** — the root is a generated index and
+`ia-grower` lives at `/ia-grower/`. After a rebuild, one command stages every
+rendered grower into a static site, validates the artifacts, ships them to the
+Dokploy application `dashboards-web` through the drop-deployment API, and
+checks the live URLs:
+
+```bash
+./scripts/publish-grower-dashboard.sh            # publish every grower
+./scripts/publish-grower-dashboard.sh --dry-run  # validate and stage only
+./scripts/publish-grower-dashboard.sh --grower ia-grower
+```
+
+Nothing generated is committed: the HTML, the staged site, and the zip all stay
+under `$DATA_PIPELINE_DATA_ROOT` or a temporary directory. Credentials live in
+`~/.config/my-farm-advisor/publish.env` (`chmod 600`), never in the repo:
+`DOKPLOY_URL`, `DOKPLOY_API_KEY`, and optionally `DASHBOARD_HOST`,
+`DASHBOARD_PROJECT`, `DASHBOARD_APPLICATION`. The site is public — `robots.txt`
+keeps search engines out, but it is not access control. Contract and refusal
+rules: [`eda/eda-grower-dashboard/GUIDE.md`](eda/eda-grower-dashboard/GUIDE.md#publishing).
+
+The page is responsive: at phone width the cards stack, wide tables scroll
+inside their card, the month slider spans the screen, and both maps keep their
+true aspect instead of zooming out.
+
 ## Data and Runtime Notes
 
 - This skill suite ships large supporting examples and shared data assets.

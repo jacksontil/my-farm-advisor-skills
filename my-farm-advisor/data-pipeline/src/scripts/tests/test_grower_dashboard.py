@@ -750,3 +750,292 @@ def test_payload_and_html_are_self_contained(tmp_path: Path):
     assert str(tmp_path) not in document
     assert "file://" not in json.dumps(payload)
     assert "Plotly.react" in document
+
+
+# ------------------------------------------------------------------ publish
+
+
+def _fake_artifact(root: Path, slug: str = "test-grower", *, size: int = 2048) -> Path:
+    """Write a minimal artifact shaped like the real render output."""
+
+    folder = root / slug
+    folder.mkdir(parents=True)
+    filler = "x" * max(0, size - 200)
+    (folder / f"{slug}_dashboard.html").write_text(
+        f"<!DOCTYPE html><html><head><title>{slug}</title></head><body>"
+        f'<img src="data:image/jpeg;base64,AAAA">{filler}'
+        "<script>const PAYLOAD = {};</script></body></html>",
+        encoding="utf-8",
+    )
+    (folder / f"{slug}_dashboard_manifest.json").write_text(
+        json.dumps(
+            {
+                "grower": slug,
+                "farm": f"{slug} farm",
+                "years": [2021, 2022, 2023, 2024, 2025],
+                "field_count": 3,
+                "generated_at": "2026-12-12T19:32:08Z",
+                "qa": {"status": "pass"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    return folder
+
+
+def test_publish_stages_index_robots_and_one_folder_per_grower(tmp_path: Path):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    root = tmp_path / "dashboards"
+    _fake_artifact(root, "ia-grower")
+    _fake_artifact(root, "il-grower")
+    sites = publish.discover_sites(root)
+    assert [site.grower for site in sites] == ["ia-grower", "il-grower"]
+
+    out = tmp_path / "site"
+    publish.stage_site(sites, out, "dashboard.example.com")
+
+    assert (out / "index.html").is_file()
+    assert (out / "robots.txt").read_text() == "User-agent: *\nDisallow: /\n"
+    assert (out / "ia-grower" / "index.html").is_file()
+    index = (out / "index.html").read_text()
+    assert 'href="ia-grower/"' in index and 'href="il-grower/"' in index
+    assert "2021–2025 · 3 fields" in index
+    assert "noindex" in index
+
+
+def test_publish_index_escapes_names(tmp_path: Path):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    root = tmp_path / "dashboards"
+    folder = _fake_artifact(root, "ia-grower")
+    site = publish.discover_sites(root)[0]
+    site.manifest["farm"] = "North <Farm> & Co"
+    # The farm name reaches the index through the manifest, so escape it.
+    page = publish.render_index([site], "dashboard.example.com")
+    assert "North &lt;Farm&gt; &amp; Co" in page
+
+
+def test_publish_refuses_artifacts_that_would_ship_broken(tmp_path: Path, monkeypatch):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    monkeypatch.setattr(publish, "MIN_HTML_BYTES", 100)
+    root = tmp_path / "dashboards"
+
+    _fake_artifact(root, "ia-grower")
+    assert publish.validate_site(publish.discover_sites(root)[0]) == []
+
+    # Missing basemap (the page would show a black map panel).
+    html = root / "ia-grower" / "ia-grower_dashboard.html"
+    html.write_text(
+        "<title>x</title><script>const PAYLOAD = {};</script>" + "x" * 400, encoding="utf-8"
+    )
+    errors = publish.validate_site(publish.discover_sites(root)[0])
+    assert any("basemap" in error for error in errors)
+    # ...unless the operator explicitly accepts the degraded page.
+    assert publish.validate_site(publish.discover_sites(root)[0], allow_degraded=True) == []
+
+    # QA failure travels with the artifact.
+    _fake_artifact(tmp_path / "other", "ia-grower")
+    manifest = tmp_path / "other" / "ia-grower" / "ia-grower_dashboard_manifest.json"
+    data = json.loads(manifest.read_text())
+    data["qa"]["status"] = "fail"
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    errors = publish.validate_site(publish.discover_sites(tmp_path / "other")[0])
+    assert any("QA status" in error for error in errors)
+
+
+def test_publish_refuses_missing_grower_and_missing_manifest(tmp_path: Path):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    root = tmp_path / "dashboards"
+    (root / "empty-grower").mkdir(parents=True)
+    with pytest.raises(publish.PublishError):
+        publish.discover_sites(root)
+    _fake_artifact(root, "ia-grower")
+    with pytest.raises(publish.PublishError):
+        publish.discover_sites(root, ["il-grower"])
+
+    (root / "ia-grower" / "ia-grower_dashboard_manifest.json").unlink()
+    errors = publish.validate_site(publish.discover_sites(root)[0])
+    assert any("manifest is missing" in error for error in errors)
+
+
+def test_publish_archive_is_rooted_at_the_site(tmp_path: Path):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    root = tmp_path / "dashboards"
+    _fake_artifact(root, "ia-grower")
+    out = tmp_path / "site"
+    publish.stage_site(publish.discover_sites(root), out, "dashboard.example.com")
+    archive = publish.build_archive(out, tmp_path / "site.zip")
+    with __import__("zipfile").ZipFile(archive) as bundle:
+        names = sorted(bundle.namelist())
+    assert names == ["ia-grower/index.html", "index.html", "robots.txt"]
+
+
+def test_publish_dry_run_keeps_the_staged_site(tmp_path: Path, monkeypatch):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    monkeypatch.setattr(publish, "MIN_HTML_BYTES", 100)
+    root = tmp_path / "dashboards"
+    _fake_artifact(root, "ia-grower")
+    out = tmp_path / "site"
+    code = publish.main(
+        ["--site-dir", str(root), "--output-dir", str(out), "--dry-run"],
+        env={"DASHBOARD_ENV_FILE": str(tmp_path / "absent.env")},
+    )
+    assert code == 0
+    assert (out / "ia-grower" / "index.html").is_file()
+
+
+def test_publish_uploads_then_verifies(tmp_path: Path, monkeypatch):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    monkeypatch.setattr(publish, "MIN_HTML_BYTES", 100)
+    root = tmp_path / "dashboards"
+    _fake_artifact(root, "ia-grower")
+
+    seen: dict[str, object] = {}
+
+    class FakeClient:
+        def __init__(self, base_url, api_key):
+            seen["base"] = base_url
+            seen["key"] = api_key
+
+        def ensure_project(self, name):
+            seen["project"] = name
+            return "project-1", "env-1"
+
+        def ensure_application(self, name, environment_id, host):
+            seen["application"] = (name, environment_id, host)
+            return {"applicationId": "app-1"}
+
+        def deploy(self, application_id, archive):
+            import zipfile
+
+            seen["deploy"] = (application_id, archive.name)
+            with zipfile.ZipFile(archive) as bundle:
+                seen["zip"] = sorted(bundle.namelist())
+
+        def wait_for_deploy(self, application_id, timeout):
+            return {"deploymentId": "dep-1", "status": "done"}
+
+    monkeypatch.setattr(publish, "Dokploy", FakeClient)
+    monkeypatch.setattr(
+        publish,
+        "verify",
+        lambda base_url, expect, timeout=0: seen.update(urls=[(base_url, expect)]) or [],
+    )
+    code = publish.main(
+        ["--site-dir", str(root)],
+        env={
+            "DOKPLOY_URL": "https://dokploy.example.com",
+            "DOKPLOY_API_KEY": "key",
+            "DASHBOARD_HOST": "dashboard.example.com",
+            "DASHBOARD_ENV_FILE": str(tmp_path / "absent.env"),
+        },
+    )
+    assert code == 0
+    assert seen["application"] == ("dashboards-web", "env-1", "dashboard.example.com")
+    assert seen["deploy"][0] == "app-1"
+    assert str(seen["deploy"][1]).endswith(".zip")
+    assert seen["zip"] == ["ia-grower/index.html", "index.html", "robots.txt"]
+    assert seen["urls"][0][0] == "https://dashboard.example.com"
+
+
+def test_publish_dokploy_creates_only_missing_resources(tmp_path: Path):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    calls: list[tuple[str, str, object]] = []
+
+    def transport(method, url, headers, body):
+        route = url.split("/api/", 1)[1]
+        calls.append((method, route, json.loads(body) if body else None))
+        if route == "project.all":
+            return 200, b"[]"
+        if route == "project.create":
+            return 200, json.dumps(
+                {"projectId": "p1", "environments": [{"environmentId": "e1", "isDefault": True}]}
+            ).encode()
+        if route == "application.create":
+            return 200, json.dumps({"applicationId": "a1"}).encode()
+        if route == "domain.byApplicationId?applicationId=a1":
+            return 200, b'[{"host": "dashboard.example.com"}]'
+        if route == "application.dropDeployment":
+            assert headers["content-type"].startswith("multipart/form-data; boundary=")
+            return 200, b"{}"
+        if route.startswith("deployment.all"):
+            return 200, json.dumps([{"deploymentId": "d1", "status": "done"}]).encode()
+        return 200, b"{}"
+
+    client = publish.Dokploy("https://dokploy.example.com", "key", transport=transport)
+    _, environment = client.ensure_project("dashboards")
+    application = client.ensure_application("dashboards-web", environment, "dashboard.example.com")
+    assert application["applicationId"] == "a1"
+    routes = [route for _, route, _ in calls]
+    assert "project.create" in routes
+    assert "application.create" in routes
+    assert "application.saveBuildType" in routes
+    # The domain already exists on the application, so it is not created twice.
+    assert "domain.create" not in routes
+
+
+def test_publish_wait_for_deploy_reports_failure():
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+
+    def transport(method, url, headers, body):
+        return 200, json.dumps([{"deploymentId": "d1", "status": "error"}]).encode()
+
+    client = publish.Dokploy("https://dokploy.example.com", "key", transport=transport)
+    with pytest.raises(publish.PublishError, match="see Dokploy"):
+        client.wait_for_deploy("a1", timeout=5)
+
+
+def test_publish_verify_retries_then_passes(monkeypatch):
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+    attempts = {"n": 0}
+
+    def fetch(url):
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            return 502, b""
+        return 200, b"x" * 5000
+
+    failures = publish.verify(
+        "https://dashboard.example.com",
+        [("/ia-grower/", 5000)],
+        timeout=5,
+        poll=0.01,
+        fetch=fetch,
+    )
+    assert failures == []
+    assert attempts["n"] >= 2
+
+
+def test_publish_verify_names_a_wrong_page():
+    publish = pytest.importorskip("scripts.eda.grower_dashboard.publish")
+
+    failures = publish.verify(
+        "https://dashboard.example.com",
+        [("/ia-grower/", 5000)],
+        timeout=0,
+        poll=0,
+        fetch=lambda url: (200, b"x" * 10),
+    )
+    assert failures and "expected about 5000" in failures[0]
+
+
+def test_render_carries_the_mobile_layout(tmp_path: Path):
+    """The page has to survive a phone: no side-scroll, scrollable tables, a
+    map that keeps its aspect, and controls that stack."""
+    payload = {"meta": {"years": [2025], "month_labels": {}}, "years": {}}
+    document = write_dashboard(payload, tmp_path / "d.html", "Test").read_text(encoding="utf-8")
+
+    assert "@media (max-width: 760px)" in document
+    assert 'id="month-row"' in document
+    # The as-of caption is long; as a max-content grid column it widened the
+    # page to 1024 px in month mode. It has to be allowed to shrink and wrap.
+    assert "grid-template-columns: max-content minmax(0, 1fr)" in document
+    # Every table scrolls inside its card instead of widening the page.
+    assert document.count('class="table-wrap"') == 5
+    for table_id in ("detail-crop", "detail-soil", "soil-table", "risk-table", "gap-table"):
+        assert f'<div class="table-wrap"><table id="{table_id}">' in document
+    # The map's designed ranges are captured before Plotly can mutate them, and
+    # both maps are re-fitted on load and on resize.
+    assert document.index('mapGeometry("map:" + year') < document.index('Plotly.react("map"')
+    assert "function fitMap(" in document and "function adaptFigures()" in document
+    assert document.count("chartHeight(") >= 8
+    assert 'window.addEventListener("resize"' in document

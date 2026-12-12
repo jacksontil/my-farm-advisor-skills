@@ -228,6 +228,54 @@ Three rules keep the view honest:
 Findings, the peak-NDVI ranking, and the soil-vs-NDVI scatter stay full-season,
 and the header says so whenever a month is selected.
 
+## Publishing
+
+The page is a static artifact, so publishing it is a file copy over the Dokploy
+API — no git commit of the HTML, no registry, no SSH.
+
+```bash
+./scripts/publish-grower-dashboard.sh            # publish every rendered grower
+./scripts/publish-grower-dashboard.sh --dry-run  # validate and stage, upload nothing
+./scripts/publish-grower-dashboard.sh --grower ia-grower
+```
+
+What it does:
+
+1. Finds `shared/eda/grower-dashboard/<grower>/<grower>_dashboard.html` under
+   `DATA_PIPELINE_DATA_ROOT` and refuses anything that is not a shippable page:
+   under 1 MB, no embedded `PAYLOAD`, no embedded basemap (a black map panel),
+   a manifest whose grower does not match, a manifest QA status other than
+   `pass`, or an HTML older than the build it claims.
+2. Stages a temporary site — `index.html`, `robots.txt`, and
+   `<grower>/index.html` — and zips it with the site root at the zip root.
+   Nothing is written into the repository.
+3. Ensures the Dokploy project `dashboards`, the application `dashboards-web`
+   (Drop source, static build), and the domain, creating only what is missing.
+4. Uploads with `application.dropDeployment`, waits for the deployment, then
+   fetches `/` and every `/<grower>/` over HTTPS and checks the status and byte
+   count. A publish that does not answer is a failure, not a silent no-op.
+
+Live at **https://dashboard.tillemafarms.com/** — the root is a generated index
+linking each grower, `ia-grower` is at `/ia-grower/`. The site is public:
+`robots.txt` keeps search engines out, but it is not access control. A private
+dashboard needs Cloudflare Access in front of its path.
+
+Credentials live outside the repo in
+`~/.config/my-farm-advisor/publish.env` (`chmod 600`):
+
+```
+DOKPLOY_URL=https://dokploy.tillemafarms.com
+DOKPLOY_API_KEY=...
+DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime
+DASHBOARD_HOST=dashboard.tillemafarms.com   # optional, this is the default
+```
+
+The page itself is responsive: below 760 px the cards stack, tables scroll
+inside their card, the month slider takes the full width, and both maps keep
+their true aspect instead of zooming out (Plotly's `scaleanchor` otherwise
+grows the y range as the map gets narrower). The farm map is an overview at
+phone width — select fields from the dropdown, a table row, or a chart.
+
 ## Validation
 
 ```bash
@@ -272,7 +320,9 @@ fails.
 - The soil-NDVI correlation is tested on ten points; a weak `r` means "no clear
   relationship", not proof that soil does not matter.
 - The map is a county-scale regional view with a static basemap: fields stay in
-  their true positions, so widely separated fields appear as small polygons.
+  their true positions, so widely separated fields appear as small polygons. On
+  a phone the map keeps that aspect and is therefore short, not zoomed in; the
+  dropdown and tables are the reliable way to pick a field there.
   Hover and the labels identify them; there is no pan or zoom. The drill-down's
   field zoom is a separate static panel built from the same imagery, which is
   why it can be sharp without making the regional map interactive.

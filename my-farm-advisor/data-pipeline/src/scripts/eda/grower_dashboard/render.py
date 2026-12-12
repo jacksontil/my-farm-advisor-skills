@@ -30,25 +30,26 @@ _TEMPLATE = """<!DOCTYPE html>
     --green: #2E7D32; --amber: #E69F00; --red: #C62828; --blue: #0072B2;
   }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  header { background: #fff; border-bottom: 1px solid var(--line); padding: 22px 28px 16px; }
-  header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -0.2px; }
+  header { background: #fff; border-bottom: 1px solid var(--line); padding: 22px clamp(14px, 4vw, 28px) 16px; }
+  header h1 { margin: 0 0 4px; font-size: clamp(20px, 4.6vw, 26px); letter-spacing: -0.2px; }
   header p { margin: 0; color: var(--muted); font-size: 14px; }
   .controls { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .controls label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-  input[type="range"] { width: 300px; accent-color: var(--green); }
-  .month-wrap { display: flex; flex-direction: column; gap: 2px; }
-  .month-ticks { position: relative; width: 300px; height: 15px; font-size: 10.5px; color: var(--muted); }
+  input[type="range"] { width: 300px; max-width: 100%; accent-color: var(--green); }
+  .month-wrap { display: flex; flex-direction: column; gap: 2px; max-width: 100%; }
+  .month-ticks { position: relative; width: 300px; max-width: 100%; height: 15px; font-size: 10.5px; color: var(--muted); }
   .month-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .month-ticks span.active { color: var(--ink); font-weight: 650; }
   button.play { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid var(--line);
                 border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
   button.play:hover { background: #F4F8F4; }
   .detail-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  select { font-size: 15px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-  main { max-width: 1280px; margin: 0 auto; padding: 22px 28px 60px; }
-  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+  select { font-size: 15px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; max-width: 100%; }
+  main { max-width: 1280px; margin: 0 auto; padding: 22px clamp(12px, 3vw, 28px) 60px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px clamp(12px, 2.4vw, 20px); margin-bottom: 18px; min-width: 0; }
   section h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: -0.1px; }
   section h2 small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 8px; }
   h3.panel-title { margin: 18px 0 8px; font-size: 13.5px; letter-spacing: .01em; color: #37474F; }
@@ -65,6 +66,9 @@ _TEMPLATE = """<!DOCTYPE html>
   table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  /* Wide tables scroll inside their card instead of pushing the page sideways
+     on a phone. The wrapper is also the only element allowed to overflow. */
+  .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
   td.field { white-space: nowrap; }
   tbody tr.clickable { cursor: pointer; }
@@ -76,7 +80,7 @@ _TEMPLATE = """<!DOCTYPE html>
   tbody tr.unavailable { cursor: default; color: #7A7A7A; }
   tbody tr.unavailable:hover { background: transparent; }
   #detail-crop td:nth-child(3) { padding-right: 22px; }
-  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
   .pill.good { background: #E8F5E9; color: #1B5E20; }
   .pill.fair { background: #F1F8E9; color: #33691E; }
   .pill.watch { background: #FFF8E1; color: #8D6E00; }
@@ -88,7 +92,7 @@ _TEMPLATE = """<!DOCTYPE html>
   .pill.no-data { background: #F5F5F5; color: #616161; }
   td .pill { text-transform: capitalize; }
   .note-text { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
-  .chart { width: 100%; }
+  .chart { width: 100%; min-width: 0; }
   .detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 6px; }
   .detail-head .who { font-size: 20px; font-weight: 650; letter-spacing: -0.2px; }
   .detail-head .who small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 8px; }
@@ -102,9 +106,41 @@ _TEMPLATE = """<!DOCTYPE html>
   footer ul { margin: 6px 0 0; padding-left: 18px; }
   .muted { color: var(--muted); }
   [hidden] { display: none !important; }
+  @media (max-width: 1100px) {
+    .kpis { grid-template-columns: repeat(3, 1fr); }
+  }
   @media (max-width: 1000px) {
-    .kpis { grid-template-columns: repeat(2, 1fr); }
     .grid-2, .detail-grid, .detail-months { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .kpi { padding: 10px 11px; }
+    .kpi .value { font-size: 21px; }
+    .kpi .label, .kpi .note { font-size: 11px; }
+    header p { font-size: 13px; }
+    section { border-radius: 8px; margin-bottom: 12px; }
+    section h2 { font-size: 16px; }
+    section h2 small { display: block; margin: 2px 0 0; }
+    h3.panel-title { font-size: 13px; }
+    .table-wrap table { min-width: 560px; }
+    .table-wrap #soil-table { min-width: 820px; }
+    .table-wrap #risk-table { min-width: 1080px; }
+    .table-wrap #detail-soil { min-width: 460px; }
+    .table-wrap #detail-crop { min-width: 440px; }
+    .table-wrap td:first-child, .table-wrap th:first-child { white-space: nowrap; }
+    select { font-size: 16px; }
+    button.play { min-height: 34px; padding: 6px 12px; }
+    /* Month row: label + Play on one line, the slider full width beneath it,
+       then the as-of caption, so the thumb is easy to hit on a phone. */
+    /* minmax(0, 1fr) lets the columns shrink: the as-of caption is a long
+       sentence, and as a max-content column it widened the whole page. */
+    #month-row { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+    #month-row .month-wrap { grid-column: 1 / -1; width: 100%; min-width: 0; }
+    #month-row #month-label, #month-row #month-scope { min-width: 0; overflow-wrap: anywhere; }
+    #month-row #month-play { grid-row: 3; grid-column: 1; }
+    #month-row #month-label { grid-row: 3; grid-column: 2; align-self: center; }
+    #month-row #month-scope { grid-row: 4; grid-column: 1 / -1; }
+    .detail-months { gap: 8px; }
   }
 </style>
 </head>
@@ -119,7 +155,7 @@ _TEMPLATE = """<!DOCTYPE html>
     <select id="field"></select>
     <span class="muted" id="year-note"></span>
   </div>
-  <div class="controls" style="margin-top:10px">
+  <div class="controls" id="month-row" style="margin-top:10px">
     <label for="month">Month</label>
     <div class="month-wrap">
       <input id="month" type="range" min="0" max="9" step="1" value="0"
@@ -171,7 +207,7 @@ _TEMPLATE = """<!DOCTYPE html>
     </div>
 
     <h3 class="panel-title">Crop history <small class="muted">CDL dominant class, click a row to switch the crop year</small></h3>
-    <table id="detail-crop"></table>
+    <div class="table-wrap"><table id="detail-crop"></table></div>
 
     <h3 class="panel-title">Season weather <small class="muted">the field's own Mar 1 - Nov 30 storyline</small></h3>
     <div id="detail-rain" class="chart"></div>
@@ -189,7 +225,7 @@ _TEMPLATE = """<!DOCTYPE html>
     <p class="note-text" id="detail-month-note"></p>
 
     <h3 class="panel-title">Soil components vs the farm average</h3>
-    <table id="detail-soil"></table>
+    <div class="table-wrap"><table id="detail-soil"></table></div>
   </section>
 
   <div class="grid-2">
@@ -216,19 +252,19 @@ _TEMPLATE = """<!DOCTYPE html>
 
   <section>
     <h2>Soil health components <small>Weighted 0-100 score</small></h2>
-    <table id="soil-table"></table>
+    <div class="table-wrap"><table id="soil-table"></table></div>
     <p class="note-text" id="soil-note"></p>
   </section>
 
   <section>
     <h2>Fields to watch <small>Ranked by NDVI shortfall vs own multi-year mean and soil score</small></h2>
     <p class="note-text" id="risk-note"></p>
-    <table id="risk-table"></table>
+    <div class="table-wrap"><table id="risk-table"></table></div>
   </section>
 
   <section id="gap-section">
     <h2>Data gaps <small>Not scored or ranked</small></h2>
-    <table id="gap-table"></table>
+    <div class="table-wrap"><table id="gap-table"></table></div>
   </section>
 </main>
 <footer>
@@ -323,19 +359,208 @@ function plot(divId, traces, layout) {
   // draws nothing. Purge first, then draw from scratch.
   el.innerHTML = "";
   try { Plotly.purge(el); } catch (error) { /* nothing plotted yet */ }
-  Plotly.newPlot(divId, traces, layout, {responsive: true, displayModeBar: false});
+  return Plotly.newPlot(divId, traces, layout, {responsive: true, displayModeBar: false});
 }
 function plotFigure(divId, data, layout) {
   const el = document.getElementById(divId);
   el.innerHTML = "";
   try { Plotly.purge(el); } catch (error) { /* nothing plotted yet */ }
-  Plotly.newPlot(divId, data, layout, {responsive: true, displayModeBar: false});
+  return Plotly.newPlot(divId, data, layout, {responsive: true, displayModeBar: false});
 }
 function clearPlot(divId, message) {
   const el = document.getElementById(divId);
   try { Plotly.purge(el); } catch (error) { /* div never had a plot */ }
   el.innerHTML = message ? `<p class="empty">${esc(message)}</p>` : "";
 }
+
+/* ----------------------------------------------------------- responsive */
+
+const NARROW_PX = 760;
+function narrow() { return document.documentElement.clientWidth <= NARROW_PX; }
+
+// Heights are designed for a laptop. A phone needs less of the same chart,
+// because a full-height panel mostly adds empty sky above the data.
+function chartHeight(base) {
+  const width = document.documentElement.clientWidth;
+  if (width <= 480) return Math.round(base * 0.78);
+  if (width <= NARROW_PX) return Math.round(base * 0.9);
+  return base;
+}
+
+/* Map figures are drawn for a 1.515:1 plot box. Plotly's scaleanchor keeps
+   the x range and grows the y range when the box is narrower than that, so at
+   700 px the farm is already zoomed out twice over and a phone renders ten
+   fields as a thumbnail inside a tall empty frame. Re-derive the height from
+   the plot width instead and pin both ranges, so the aspect never drifts.
+
+   The ranges have to be captured before the first Plotly call: react() and
+   newPlot() mutate the range arrays they are given, and a "designed" range
+   read after that first draw is already the expanded one. */
+const MAP_GEOMETRY = {};
+function mapGeometry(key, figure) {
+  if (!MAP_GEOMETRY[key] && figure && figure.layout && figure.layout.xaxis) {
+    MAP_GEOMETRY[key] = {
+      x: (figure.layout.xaxis.range || []).slice(),
+      y: (figure.layout.yaxis.range || []).slice(),
+      annotations: JSON.parse(JSON.stringify(figure.layout.annotations || [])),
+    };
+  }
+  return MAP_GEOMETRY[key];
+}
+function fitMap(divId, key, figure) {
+  const el = document.getElementById(divId);
+  const geometry = mapGeometry(key, figure);
+  if (!el || !el._fullLayout || !geometry) return;
+  const fl = el._fullLayout;
+  if (!fl.xaxis || !fl.xaxis._length) return;
+  const height = Math.round(fl.xaxis._length * (geometry.y[1] - geometry.y[0])
+                            / (geometry.x[1] - geometry.x[0]));
+  if (!height || height < 140) return;
+  const update = {height: height, "xaxis.range": geometry.x, "yaxis.range": geometry.y};
+  if (narrow()) {
+    if (el.dataset.fitted !== "1" && geometry.annotations.length) {
+      // A phone map is ~250 px wide. The bottom-left caption ("Regional view…",
+      // or the field's acreage line) collides with the imagery credit, so drop
+      // it — the section heading and the drill-down header already say it — and
+      // keep the credit and the north arrow.
+      update.annotations = geometry.annotations
+        .filter(note => !((note.x || 0) < 0.5 && (note.y || 0) < 0.2))
+        .map(note => Object.assign({}, note, {
+          font: Object.assign({}, note.font, {size: Math.min(9, note.font ? note.font.size : 9)}),
+        }));
+      el.dataset.fitted = "1";
+    }
+  } else if (el.dataset.fitted === "1") {
+    update.annotations = geometry.annotations;
+    el.dataset.fitted = "";
+  }
+  if (Math.abs((fl.height || 0) - height) > 1 || update.annotations) {
+    Plotly.relayout(el, update);
+  }
+}
+
+// Titles, title wrapping and marker sizes are captured before the first
+// phone-sized pass, because relayout/restyle overwrite the live values.
+const FIGURE_ORIGINALS = {};
+function figureOriginal(el) {
+  if (!FIGURE_ORIGINALS[el.id]) {
+    const layout = el.layout || {};
+    const marker = (el.data && el.data[0] && el.data[0].marker) || {};
+    FIGURE_ORIGINALS[el.id] = {
+      title: (layout.title && layout.title.text) || "",
+      titleSize: (el._fullLayout && el._fullLayout.title && el._fullLayout.title.font
+                  && el._fullLayout.title.font.size) || 17,
+      markerSize: Array.isArray(marker.size) ? marker.size.slice() : marker.size,
+      margin: Object.assign({}, layout.margin || {}),
+      legend: layout.legend ? Object.assign({}, layout.legend) : null,
+      annotations: JSON.parse(JSON.stringify(layout.annotations || [])),
+      names: (el.data || []).map(trace => trace.name),
+    };
+  }
+  return FIGURE_ORIGINALS[el.id];
+}
+// Plotly does not wrap titles; break the long ones at their colon so the
+// second clause is not clipped on a narrow card.
+function wrapTitle(text) {
+  if (text.length <= 30 || text.indexOf(": ") < 0) return text;
+  return text.replace(": ", ":<br>");
+}
+
+// Apply the phone-sized heights and automargin to the farm figures, then let
+// both maps size themselves. Called after every render and on resize.
+function adaptFigures() {
+  if (STATE.year === null || !block()) return;
+  const heights = {ndvi: 340, scatter: 340, weather: 620, "monthly-ndvi": 380};
+  Object.keys(heights).forEach(divId => {
+    const el = document.getElementById(divId);
+    if (!el || !el._fullLayout) return;
+    const target = chartHeight(heights[divId]);
+    const update = {"xaxis.automargin": true, "yaxis.automargin": true};
+    if (Math.abs((el._fullLayout.height || 0) - target) > 1) update.height = target;
+    Plotly.relayout(el, update);
+  });
+
+  // Titles: wrap the long ones and drop a size on a phone so they fit the card.
+  ["ndvi", "scatter"].forEach(divId => {
+    const el = document.getElementById(divId);
+    if (!el || !el._fullLayout) return;
+    const original = figureOriginal(el);
+    Plotly.relayout(el, {
+      title: {
+        text: narrow() ? wrapTitle(original.title) : original.title,
+        font: {size: narrow() ? 13.5 : original.titleSize},
+      },
+    });
+  });
+
+  // Scatter bubbles are sized for a 500 px panel; scale them down with the card.
+  const scatter = document.getElementById("scatter");
+  if (scatter && scatter._fullLayout) {
+    const original = figureOriginal(scatter);
+    if (Array.isArray(original.markerSize)) {
+      const sizes = narrow() ? original.markerSize.map(value => value * 0.65) : original.markerSize;
+      Plotly.restyle(scatter, {"marker.size": [sizes]}, [0]);
+    }
+  }
+
+  // The weather figure's four-entry legend sits above the first panel; at a
+  // phone's height it wraps down onto the panel title, so give it room.
+  const weather = document.getElementById("weather");
+  if (weather && weather._fullLayout) {
+    const original = figureOriginal(weather);
+    // The first panel title sits just above the plot area, which is exactly
+    // where a horizontal legend wants to grow, so on a phone the legend moves
+    // below the month axis and its labels shorten to fit two rows.
+    Plotly.relayout(weather, narrow()
+      ? {margin: {l: 56, r: 12, t: 50, b: 92},
+         legend: {orientation: "h", x: 0, y: -0.16, yanchor: "top", font: {size: 10}},
+         annotations: original.annotations.map(note => Object.assign({}, note, {
+           font: Object.assign({}, note.font, {size: 13}),
+         }))}
+      : {margin: original.margin, legend: original.legend,
+         annotations: original.annotations});
+    const names = narrow()
+      ? ["2025 rain", "Mean rain", "Anomaly", "2025 GDD", "Mean GDD"]
+      : original.names;
+    if (names) {
+      [0, 1, 2, 3, 4].forEach(index => {
+        if (names[index]) Plotly.restyle(weather, {name: [names[index]]}, [index]);
+      });
+    }
+  }
+
+  fitMap("map", "map:" + STATE.year, block().figures.map);
+  const fieldMap = STATE.field && (PAYLOAD.meta.field_maps || {})[STATE.field];
+  if (fieldMap) fitMap("detail-map", "detail-map:" + STATE.field, fieldMap);
+}
+
+// Plotly's own responsive handler, and Plots.resize(), did not pick up a
+// rotated phone or a resized window in testing: the SVG kept its original
+// width while the container grew. Setting the width explicitly from the
+// container does move it, and the maps then re-derive their height.
+const CHART_IDS = [
+  "map", "ndvi", "scatter", "weather", "monthly-ndvi", "detail-map",
+  "detail-ndvi", "detail-rain", "detail-temp", "detail-gdd",
+  "detail-month-ndvi", "detail-month-rain", "detail-month-gdd",
+];
+function resizePlots() {
+  CHART_IDS.forEach(divId => {
+    const el = document.getElementById(divId);
+    if (el && el._fullLayout && el.clientWidth > 0) {
+      Plotly.relayout(el, {width: el.clientWidth});
+    }
+  });
+}
+
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    resizeTimer = null;
+    resizePlots();
+    adaptFigures();
+  }, 160);
+});
 
 function renderKpis(data, rec) {
   const k = data.kpis;
@@ -539,7 +764,7 @@ function renderDetailNdvi(fieldId) {
   });
 
   plot("detail-ndvi", traces, {
-    height: 320,
+    height: chartHeight(320),
     margin: {l: 55, r: 20, t: 12, b: 45},
     plot_bgcolor: "white",
     hovermode: "x unified",
@@ -597,7 +822,7 @@ function renderDetailWeather(fieldId) {
     marker: {color: BLUE}, name: "Daily rain",
     hovertemplate: "%{x|%b %d}: %{y:.1f} mm<extra></extra>",
   }], {
-    height: 150, margin: {l: 55, r: 20, t: 8, b: 26},
+    height: chartHeight(150), margin: {l: 55, r: 20, t: 8, b: 26},
     plot_bgcolor: "white", bargap: 0,
     xaxis: {type: "date", range: seasonRange(), dtick: "M1", tickformat: "%b", showticklabels: false, gridcolor: "#eeeeee"},
     yaxis: {title: "mm/day", gridcolor: "#e6e6e6", rangemode: "tozero"},
@@ -617,9 +842,13 @@ function renderDetailWeather(fieldId) {
     {x: frostX, y: frostY, mode: "markers", name: "Tmin ≤ 0 °C",
      marker: {color: CYAN, size: 5, symbol: "diamond"}, hovertemplate: "%{x|%b %d}: %{y:.1f} °C<extra>frost</extra>"},
   ], {
-    height: 190, margin: {l: 55, r: 20, t: 8, b: 26},
+    height: chartHeight(190), margin: {l: 55, r: 20, t: narrow() ? 46 : 8, b: 26},
     plot_bgcolor: "white",
-    legend: {orientation: "h", y: 1.16, x: 0, font: {size: 11}},
+    // yanchor bottom pins the legend above the plot area, so the two rows it
+    // needs on a phone grow into the top margin instead of over the Tmax line.
+    legend: narrow()
+      ? {orientation: "h", y: 1.02, yanchor: "bottom", x: 0, font: {size: 11}}
+      : {orientation: "h", y: 1.16, x: 0, font: {size: 11}},
     xaxis: {type: "date", range: seasonRange(), dtick: "M1", tickformat: "%b", showticklabels: false, gridcolor: "#eeeeee"},
     yaxis: {title: "°C", gridcolor: "#e6e6e6"},
     shapes: [
@@ -635,7 +864,7 @@ function renderDetailWeather(fieldId) {
     line: {color: ORANGE, width: 2.4, shape: "hv"},
     hovertemplate: "%{x|%b %d}: %{y:,.0f} GDD<extra></extra>",
   }], {
-    height: 170, margin: {l: 55, r: 20, t: 8, b: 40},
+    height: chartHeight(170), margin: {l: 55, r: 20, t: 8, b: 40},
     plot_bgcolor: "white", showlegend: false,
     xaxis: {type: "date", range: seasonRange(), dtick: "M1", tickformat: "%b", gridcolor: "#eeeeee"},
     yaxis: {title: "GDD", gridcolor: "#e6e6e6", rangemode: "tozero"},
@@ -688,7 +917,7 @@ function renderDetailMonthly(fieldId) {
       customdata: sceneCounts,
       hovertemplate: "%{x}: %{y:.2f} (%{customdata} clear)<extra></extra>",
     }], {
-      height: 170, margin: {l: 45, r: 10, t: 24, b: 30},
+      height: chartHeight(170), margin: {l: 45, r: 10, t: 24, b: 30},
       plot_bgcolor: "white", showlegend: false,
       title: {text: "NDVI", x: 0, xanchor: "left", font: {size: 12}},
       xaxis: {gridcolor: "#eeeeee"},
@@ -711,7 +940,7 @@ function renderDetailMonthly(fieldId) {
     marker: {color: BLUE},
     hovertemplate: "%{x}: %{y:.1f} mm<extra></extra>",
   }], {
-    height: 170, margin: {l: 45, r: 10, t: 24, b: 30},
+    height: chartHeight(170), margin: {l: 45, r: 10, t: 24, b: 30},
     plot_bgcolor: "white", bargap: 0.25,
     title: {text: "Rain (mm)", x: 0, xanchor: "left", font: {size: 12}},
     xaxis: {gridcolor: "#eeeeee"},
@@ -723,7 +952,7 @@ function renderDetailMonthly(fieldId) {
     line: {color: ORANGE, width: 2.2}, marker: {size: 6.5, color: ORANGE},
     hovertemplate: "%{x}: %{y:,.0f} GDD<extra></extra>",
   }], {
-    height: 170, margin: {l: 52, r: 10, t: 24, b: 30},
+    height: chartHeight(170), margin: {l: 52, r: 10, t: 24, b: 30},
     plot_bgcolor: "white", showlegend: false,
     title: {text: "GDD (cumulative)", x: 0, xanchor: "left", font: {size: 12}},
     xaxis: {gridcolor: "#eeeeee"},
@@ -803,7 +1032,9 @@ function renderDetailMap(fieldId) {
     clearPlot("detail-map", "No field boundary available for this field.");
     return;
   }
-  plotFigure("detail-map", figure.data, figure.layout);
+  mapGeometry("detail-map:" + fieldId, figure);
+  plotFigure("detail-map", figure.data, figure.layout)
+    .then(() => fitMap("detail-map", "detail-map:" + fieldId, figure));
 }
 
 function renderDetail() {
@@ -1080,19 +1311,23 @@ function render(year) {
   if (!data) return;
   STATE.year = Number(year);
   const opts = {responsive: true, displayModeBar: false};
+  mapGeometry("map:" + year, data.figures.map);
   const mapLayout = Object.assign({}, data.figures.map.layout);
   const baseImages = PAYLOAD.meta.basemap_images || [];
   if (baseImages.length) mapLayout.images = baseImages;
-  Plotly.react("map", data.figures.map.data, mapLayout, opts);
-  Plotly.react("ndvi", data.figures.ndvi.data, data.figures.ndvi.layout, opts);
-  Plotly.react("scatter", data.figures.scatter.data, data.figures.scatter.layout, opts);
-  Plotly.react("weather", data.figures.weather.data, data.figures.weather.layout, opts);
+  const mapEl = document.getElementById("map");
+  mapEl.dataset.fitted = "";
+  const drawn = [Plotly.react("map", data.figures.map.data, mapLayout, opts)];
+  drawn.push(Plotly.react("ndvi", data.figures.ndvi.data, data.figures.ndvi.layout, opts));
+  drawn.push(Plotly.react("scatter", data.figures.scatter.data, data.figures.scatter.layout, opts));
+  drawn.push(Plotly.react("weather", data.figures.weather.data, data.figures.weather.layout, opts));
   if (data.figures.monthly_ndvi) {
-    Plotly.react("monthly-ndvi", data.figures.monthly_ndvi.data,
-                 data.figures.monthly_ndvi.layout, opts);
+    drawn.push(Plotly.react("monthly-ndvi", data.figures.monthly_ndvi.data,
+                            data.figures.monthly_ndvi.layout, opts));
   } else {
     clearPlot("monthly-ndvi", "No monthly NDVI is available for this year.");
   }
+  Promise.all(drawn).then(adaptFigures).catch(adaptFigures);
   captureMapBase(data);
   renderKpis(data, null);
   renderFindings(data);

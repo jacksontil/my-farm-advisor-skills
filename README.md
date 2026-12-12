@@ -92,6 +92,13 @@ its own multi-year mean and the farm mean, a field-level satellite zoom, the
 NDVI/rain/GDD, and soil components against the farm average. No server and no
 network — the page embeds its payload and its basemaps.
 
+**Live:** <https://dashboard.tillemafarms.com/> — the root is a generated
+index and the Iowa dashboard is at
+<https://dashboard.tillemafarms.com/ia-grower/>. Republish after a rebuild with
+`./scripts/publish-grower-dashboard.sh`; it validates the artifact, stages the
+site, ships it through the Dokploy drop-deployment API, and checks the live
+URLs. The site is public (`robots.txt` only keeps search engines out).
+
 **Prototype:** `ia-grower`, Iowa, Kossuth County, 10 fields, 6,409.2 ac,
 2021–2025, built from grower boundaries, Sentinel-2 NDVI, NASA POWER weather,
 SSURGO soil, and CDL crop labels.

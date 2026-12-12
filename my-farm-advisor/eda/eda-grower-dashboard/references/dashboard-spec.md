@@ -224,6 +224,32 @@ on soil alone.
 Findings, the peak-NDVI ranking, and the scatter stay full-season; the scope
 line under the slider says so whenever a month is selected.
 
+## Responsive contract
+
+The page is used on a phone in a truck as often as on a desk, so the layout
+must not assume a wide window:
+
+- **No horizontal page scroll at 320–430 px.** Wide tables scroll inside their
+  own card (`.table-wrap`), never the page.
+- **Stacked cards.** KPI cards go two-up below 760 px and three-up below
+  1100 px; the two-column panels and the three-month detail strip become one
+  column.
+- **Controls.** The month row becomes a grid: label and `Play` on one line, a
+  full-width slider beneath, then the as-of caption. The caption may wrap; it
+  must never widen the page (its column is `minmax(0, 1fr)`).
+- **Maps keep their true aspect.** Plotly's `scaleanchor` holds the x range and
+  grows the y range as the map narrows, which zooms a phone map out to a
+  thumbnail in a tall empty frame. The renderer captures each map's designed
+  ranges before the first Plotly call and re-derives the height from the plot
+  width on load and on resize. A phone map is therefore short — the dropdown,
+  tables, and charts are the field pickers there.
+- **Charts reflow.** Heights shrink below 760 px, axes get `automargin`, long
+  titles wrap at the colon, scatter bubbles scale down, and the weather legend
+  moves below the month axis so it cannot sit on the first panel title.
+- **Legend and attribution stay inside the card.** On a phone the map's
+  bottom-left caption is dropped (the section heading says it) and the imagery
+  credit is kept.
+
 ## Review checklist
 
 - All four figures render for every year.
@@ -247,3 +273,5 @@ line under the slider says so whenever a month is selected.
 - No literal `&middot;` in header text, no `[object Object]` in Crop.
 - Positive anomalies carry a `+` sign.
 - No action mentions irrigation.
+- At 390 px wide: no horizontal scroll in `Season`, in any month view, or with
+  a field selected; the map is short and undistorted, not zoomed out.

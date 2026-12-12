@@ -22,6 +22,25 @@ scripts, and small fixtures, never operational data or rendered runtime
 artifacts. A build of a second grower would add megabytes to every clone for a
 file that one command regenerates.
 
+## Where it is published
+
+<https://dashboard.tillemafarms.com/ia-grower/> — one host serving every grower
+under its own path, with a generated index at `/`. Republishing after a rebuild
+is one command:
+
+```bash
+./scripts/publish-grower-dashboard.sh                 # every rendered grower
+./scripts/publish-grower-dashboard.sh --grower ia-grower
+./scripts/publish-grower-dashboard.sh --dry-run       # validate and stage only
+```
+
+It refuses to ship an artifact that is under 1 MB, has no embedded payload or
+basemap, or disagrees with its manifest (QA not `pass`, wrong grower, HTML older
+than the build), then verifies `/` and `/ia-grower/` over HTTPS after the
+deploy. Credentials stay in `~/.config/my-farm-advisor/publish.env`; nothing
+generated is committed. Contract:
+[`../../my-farm-advisor/eda/eda-grower-dashboard/GUIDE.md`](../../my-farm-advisor/eda/eda-grower-dashboard/GUIDE.md#publishing).
+
 ## Regenerating it
 
 ```bash

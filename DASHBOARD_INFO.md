@@ -629,11 +629,11 @@ provenance of the artifact, not incidental.
 
 ### What the AI produced
 
-- The `grower_dashboard` package — 14 modules covering payload assembly, NDVI
+- The `grower_dashboard` package — 15 modules covering payload assembly, NDVI
   aggregation, weather summaries, the soil score, risk ranking, findings
   generation, figures, the embedded basemaps, the field drill-down, the NDVI
-  curve maths, the month view, and the HTML shell.
-- 34 offline tests in `test_grower_dashboard.py` (96 total across the dashboard
+  curve maths, the month view, the static-site publisher, and the HTML shell.
+- 46 offline tests in `test_grower_dashboard.py` (108 total across the dashboard
   and pipeline suites).
 - The subskill documentation: `GUIDE.md`, `references/methods.md`,
   `references/soil-health-score.md`, `references/dashboard-spec.md`.
@@ -681,7 +681,7 @@ trusting the summary:
   snow scenes), August (all fields in canopy) and October 2024 (ponding case),
   with the Play button stepped forward and the season view restored byte-for-
   byte. Console and page errors were captured, not ignored.
-- **Tests before claims.** The 34 dashboard tests and `./scripts/validate.sh`
+- **Tests before claims.** The 46 dashboard tests and `./scripts/validate.sh`
   run before commits; the validator gates skill layout, provenance, forbidden
   paths, and asset policy.
 - **Review-fix rounds recorded.** Four review rounds of corrections (the table
@@ -716,6 +716,50 @@ the file is ~7.6 MB (payload 2.7 MB) and is expected to be regenerated at
 runtime. See
 [`reports/final-project/README.md`](reports/final-project/README.md) for where
 the submission copy lives and how to rebuild it.
+
+## 10. Where it is published
+
+The page is served from **<https://dashboard.tillemafarms.com/>**: a generated
+index at the root and one path per grower — the Iowa dashboard is
+<https://dashboard.tillemafarms.com/ia-grower/>. Republishing after a rebuild is
+one command from the repository root:
+
+```bash
+./scripts/publish-grower-dashboard.sh                 # every rendered grower
+./scripts/publish-grower-dashboard.sh --grower ia-grower
+./scripts/publish-grower-dashboard.sh --dry-run       # validate and stage only
+```
+
+The script is the whole release gate. It reads
+`shared/eda/grower-dashboard/<grower>/`, refuses anything that would embarrass
+the page — under 1 MB, no embedded payload, no embedded basemap (the map would
+be black), a manifest for a different grower, QA not `pass`, or an HTML older
+than its recorded build — then stages `index.html`, `robots.txt`, and
+`<grower>/index.html` in a temporary directory and zips it. The zip goes to the
+Dokploy application `dashboards-web` (project `dashboards`, Drop source, static
+build) through `application.dropDeployment`; project, application, and domain
+are created only when missing. After the deployment finishes it fetches `/` and
+every `/<grower>/` over HTTPS and checks the status and byte count, so a deploy
+that "succeeded" but serves a 404 fails the command.
+
+Nothing generated enters the repository: not the HTML, not the staged site, not
+the zip. Credentials live in `~/.config/my-farm-advisor/publish.env` (mode
+`600`): `DOKPLOY_URL`, `DOKPLOY_API_KEY`, and optionally `DASHBOARD_HOST`,
+`DASHBOARD_PROJECT`, `DASHBOARD_APPLICATION`. The site is public; `robots.txt`
+keeps it out of search indexes, which is courtesy, not access control. A
+private grower goes behind Cloudflare Access on its path.
+
+**On a phone.** Below 760 px the page stacks: KPI cards two-up, the month
+slider full width with Play beside the as-of caption, wide tables scrolling
+inside their card, and chart titles wrapped or shrunk. The maps are the part
+worth knowing about: Plotly's `scaleanchor` holds the x range and *grows* the y
+range as a map gets narrower, so at 700 px the farm was already zoomed out
+twice over and a phone rendered ten fields as a thumbnail inside a 780 px empty
+frame. The page now captures each map's designed ranges before Plotly can
+mutate them and re-derives the height from the plot width, so the fields keep
+their true shape at every width. The map is therefore short on a phone — it is
+an overview, and the dropdown, table rows, and charts are the reliable way to
+pick a field there.
 
 Method details: [`references/methods.md`](my-farm-advisor/eda/eda-grower-dashboard/references/methods.md),
 soil formula: [`references/soil-health-score.md`](my-farm-advisor/eda/eda-grower-dashboard/references/soil-health-score.md),
