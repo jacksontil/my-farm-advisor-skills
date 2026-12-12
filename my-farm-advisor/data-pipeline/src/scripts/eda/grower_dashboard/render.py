@@ -56,7 +56,8 @@ _TEMPLATE = """<!DOCTYPE html>
   .pill.watch { background: #FFF8E1; color: #8D6E00; }
   .pill.poor { background: #FFEBEE; color: #B71C1C; }
   .pill.driver, .pill.ndvi, .pill.soil, .pill.weather { background: #EEF3F8; color: #1A4971; }
-  .pill.ponding { background: #E3F2FD; color: #0D47A1; }
+  .pill.ponding { background: #E3F2FD; color: #0D47A1; text-transform: none; }
+  .pill.monitor { background: #F2F2F2; color: #5F6368; text-transform: none; }
   .pill.none { background: #F5F5F5; color: #616161; }
   .pill.no-data { background: #F5F5F5; color: #616161; }
   td .pill { text-transform: capitalize; }
@@ -210,7 +211,7 @@ function renderSoil(data) {
 function renderRisk(data) {
   document.getElementById("risk-note").textContent = data.risk_note || "";
   const drivers = {ndvi: "NDVI", soil: "Soil", none: "None", weather: "Weather"};
-  const flagLabels = {ponding: "Ponding watch"};
+  const flagLabels = {ponding: "Ponding watch", monitor: "Monitor"};
   const head = `<thead><tr>
     <th>#</th><th>Field</th><th>Crop</th><th>Risk</th><th>Driver</th><th>Why</th><th>Suggested action</th>
   </tr></thead>`;

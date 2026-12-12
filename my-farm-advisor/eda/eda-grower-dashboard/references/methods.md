@@ -94,9 +94,19 @@ field gets a `ponding` flag when all three hold:
 
 The 0.02 floor keeps scene noise from raising a flag. Ponding is a **flag, not a
 score**: it changes the reason and the suggested action, not the risk number,
-because a single season's NDVI dip is weak evidence on its own. These are
-rain-fed fields, so no action ever recommends irrigation; in a wet year the
-action is to walk ponded low spots and check tile outlets.
+because a single season's NDVI dip is weak evidence on its own.
+
+A wet year can pull most or all fields below their own means (eight of ten in
+2024), so a flag per affected field would name almost the whole farm and mean
+nothing. Candidates are therefore ranked by **shortfall relative to the other
+fields that year** -- the field's NDVI delta minus the median delta of all
+fields with NDVI -- and only the worst **three** get a `ponding` watch. Every
+other candidate is marked `monitor`: below its own mean, but not among the
+year's worst. The cap is `PONDING_WATCH_LIMIT` in `risk.py`.
+
+These are rain-fed fields, so no action ever recommends irrigation; a watched
+field's action is to walk ponded low spots and check tile outlets, and a
+monitored field keeps its normal action.
 
 The dominant driver is the component with the largest weighted contribution, and
 it selects the reason template:

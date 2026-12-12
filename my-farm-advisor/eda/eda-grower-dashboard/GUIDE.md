@@ -133,9 +133,12 @@ separate fields. Full formula in
   a 158 mm season anomaly.
 
 In a wet year (at least +50 mm vs the mean) a poorly drained field that also fell
-0.02 NDVI below its own mean gets a **Ponding watch** flag: the reason and action
-switch to tile outlets and ponded low spots, but the risk number does not move.
-These fields are rain-fed, so no action ever suggests irrigation.
+0.02 NDVI below its own mean is a ponding candidate. Because a wet year can pull
+nearly every field down, candidates are ranked by shortfall relative to the
+year's other fields and only the worst **three** get a **Ponding watch**; the
+rest are marked **Monitor**. The watch switches the reason and action to tile
+outlets and ponded low spots; neither flag moves the risk number. These fields
+are rain-fed, so no action ever suggests irrigation.
 
 A field with neither NDVI nor soil is **not ranked**; it goes to the data-gap
 table.

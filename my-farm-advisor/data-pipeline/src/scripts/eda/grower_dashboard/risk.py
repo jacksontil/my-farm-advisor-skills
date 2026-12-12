@@ -27,6 +27,8 @@ a sick field.
 
 from __future__ import annotations
 
+import statistics
+
 WEIGHTS = {"ndvi": 0.60, "soil": 0.40}
 
 #: NDVI drop below the field's own mean that counts as full shortfall risk.
@@ -41,6 +43,11 @@ POORLY_DRAINED_SCORE = 45.0
 #: NDVI drop below the field's own mean needed before a wet-season ponding
 #: watch is raised; smaller dips are sampling noise, not evidence of water.
 PONDING_NDVI_DROP = 0.02
+
+#: At most this many fields carry a ponding watch. A very wet year can pull
+#: every field down; naming the three worst keeps the flag actionable and the
+#: rest are marked "monitor" instead.
+PONDING_WATCH_LIMIT = 3
 
 
 def ndvi_mean(series: dict[int, float | None], exclude_year: int | None = None) -> float | None:
@@ -124,6 +131,17 @@ def build_risk_rows(
         max(soil_values, key=soil_values.get) if soil_values else None
     )
 
+    # How far each field fell below its own mean, and where the year as a whole
+    # landed. A wet or dry year can pull almost every field down, so a watch
+    # flag is ranked against the year's median dip rather than a fixed number.
+    deltas: dict[str, float] = {}
+    for record in scored:
+        peak = record.get("ndvi")
+        baseline = baselines.get(record["field_id"])
+        if peak and baseline is not None:
+            deltas[record["field_id"]] = peak["value"] - baseline
+    median_delta = statistics.median(deltas.values()) if deltas else 0.0
+
     rows = []
     for record in scored:
         field_id = record["field_id"]
@@ -131,9 +149,8 @@ def build_risk_rows(
         baseline = baselines.get(field_id)
         parts: dict[str, float] = {}
 
-        delta = None
-        if peak and baseline is not None:
-            delta = peak["value"] - baseline
+        delta = deltas.get(field_id)
+        if delta is not None:
             parts["ndvi"] = max(0.0, min(1.0, -delta / NDVI_FULL_RISK))
 
         soil = record.get("soil")
@@ -160,15 +177,6 @@ def build_risk_rows(
         if risk < 1.0:
             dominant = "none"
 
-        ponding = bool(
-            wet_year
-            and soil
-            and _is_poorly_drained(soil)
-            and delta is not None
-            and delta <= -PONDING_NDVI_DROP
-        )
-        flags = ["ponding"] if ponding else []
-
         rows.append(
             {
                 "field_id": field_id,
@@ -176,7 +184,7 @@ def build_risk_rows(
                 "crop": (record.get("crop") or {}).get("name"),
                 "risk": round(risk, 1),
                 "dominant_driver": dominant,
-                "flags": flags,
+                "flags": [],
                 "ndvi_delta": round(delta, 3) if delta is not None else None,
                 "ndvi_baseline": baseline,
                 "reason": _reason(
@@ -185,14 +193,39 @@ def build_risk_rows(
                     baseline,
                     soil_values,
                     best_soil_field,
-                    ponding,
+                    ponding=False,
                 ),
-                "action": _action(dominant, ponding),
-                "action_short": _action_short(dominant, ponding),
+                "action": _action(dominant, False),
+                "action_short": _action_short(dominant, False),
                 "ndvi": peak["value"] if peak else None,
                 "soil_score": soil["score"] if soil else None,
+                "poorly_drained": bool(soil and _is_poorly_drained(soil)),
             }
         )
+
+    if wet_year and rows:
+        candidates = [
+            row
+            for row in rows
+            if row["poorly_drained"]
+            and row["ndvi_delta"] is not None
+            and row["ndvi_delta"] <= -PONDING_NDVI_DROP
+        ]
+        # Worst relative to the other fields that year, not merely to itself:
+        # in a wet year that pulled the whole farm down, the field that dropped
+        # least is not a ponding suspect.
+        candidates.sort(key=lambda row: row["ndvi_delta"] - median_delta)
+        for index, row in enumerate(candidates):
+            if index < PONDING_WATCH_LIMIT:
+                row["flags"] = ["ponding"]
+                row["reason"] += "; wet season and poorly drained soil point to ponding"
+                row["action"] = _action("ponding", True)
+                row["action_short"] = _action_short("ponding", True)
+            else:
+                row["flags"] = ["monitor"]
+
+    for row in rows:
+        row.pop("poorly_drained", None)
 
     rows.sort(key=lambda item: (-item["risk"], item["field_id"]))
     return rows
@@ -287,9 +320,10 @@ def risk_note(wet_year: bool) -> str:
     if wet_year:
         return (
             "Ranked by NDVI shortfall against each field's own multi-year mean and by "
-            "soil score. Weather is not scored because all fields share it; this wet "
-            "season instead flags poorly drained fields that fell below their own "
-            "NDVI mean for a ponding check. These fields are rain-fed."
+            "soil score. Weather is not scored because all fields share it. This wet "
+            "season pulled most fields below their own NDVI mean, so only the three "
+            "worst-affected poorly drained fields get a ponding check; the rest are "
+            "marked monitor. These fields are rain-fed."
         )
     return (
         "Ranked by NDVI shortfall against each field's own multi-year mean and by "

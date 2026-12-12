@@ -246,6 +246,29 @@ def test_wet_year_flags_ponding_and_never_suggests_irrigation():
     assert risk.is_wet_year(173.0) and not risk.is_wet_year(-158.0)
 
 
+def test_wet_year_caps_the_watch_and_marks_the_rest_monitor():
+    # A year that pulled every field down: only the worst three get a ponding
+    # watch, ranked against the year's median dip rather than a fixed number.
+    drops = {"a": 0.12, "b": 0.10, "c": 0.07, "d": 0.05, "e": 0.03, "f": 0.025}
+    records = [
+        {"field_id": field_id, "acres": 100.0, "crop": {"name": "Corn"},
+         "ndvi": {"value": 0.88 - drop, "date": "2023-07-10"},
+         "soil": _soil(75.0), "missing": []}
+        for field_id, drop in drops.items()
+    ]
+    baselines = {field_id: 0.88 for field_id in drops}
+    rows = risk.build_risk_rows(records, baselines, wet_year=True)
+    flags = {row["field_id"]: row["flags"] for row in rows}
+    assert flags["a"] == ["ponding"] and flags["b"] == ["ponding"] and flags["c"] == ["ponding"]
+    assert flags["d"] == ["monitor"] and flags["e"] == ["monitor"] and flags["f"] == ["monitor"]
+    watched = [row for row in rows if row["flags"] == ["ponding"]]
+    assert len(watched) == risk.PONDING_WATCH_LIMIT
+    assert all("tile outlets" in row["action"] for row in watched)
+    monitored = [row for row in rows if row["flags"] == ["monitor"]]
+    assert all("tile outlets" not in row["action"] for row in monitored)
+    assert risk.build_risk_rows(records, baselines, wet_year=False)[0]["flags"] == []
+
+
 def test_scatter_zooms_labels_and_words_weak_correlation_plainly():
     records = [
         {"field_id": f"f{index}", "acres": 100.0, "crop": {"name": "Corn"},
