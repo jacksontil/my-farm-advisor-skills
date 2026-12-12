@@ -126,6 +126,37 @@ def check_payload(payload: dict) -> dict:
                 }
             )
 
+        months = block.get("months") or {}
+        expected = [str(month) for month in range(3, 12)]
+        absent = [month for month in expected if month not in months]
+        thin_ndvi = [
+            month
+            for month, record in months.items()
+            if any(field_id not in (record.get("ndvi") or {}) for field_id in fields)
+        ]
+        no_rank = [month for month, record in months.items() if not isinstance(record.get("risk_table"), list)]
+        checks.append(
+            {
+                "check": f"{key}: month view",
+                "status": "pass" if not absent and not thin_ndvi and not no_rank else "fail",
+                "detail": (
+                    f"{len(months)} months"
+                    if not absent and not thin_ndvi and not no_rank
+                    else "missing months "
+                    + ", ".join(absent + thin_ndvi + no_rank)
+                ),
+            }
+        )
+        monthly_figure = (block.get("figures") or {}).get("monthly_ndvi")
+        if months and not monthly_figure:
+            warnings.append(
+                {
+                    "check": f"{key}: monthly NDVI figure",
+                    "status": "warn",
+                    "detail": "no per-field monthly line",
+                }
+            )
+
     failures = [item for item in checks if item["status"] == "fail"]
     return {
         "status": "pass" if not failures else "fail",

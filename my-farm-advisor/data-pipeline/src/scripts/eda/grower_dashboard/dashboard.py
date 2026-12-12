@@ -14,6 +14,7 @@ from plotly.subplots import make_subplots
 from scripts.eda.grower_dashboard import (
     detail,
     findings,
+    monthly,
     ndvi,
     risk,
     soil_health,
@@ -33,6 +34,22 @@ COLORS = {
     "gdd": "#E69F00",
     "grey": "#9E9E9E",
 }
+
+#: One line per field on the monthly NDVI chart. Colours are assigned in field
+#: order and reused by nothing else on the page, so a reader can follow a line
+#: without hunting for its legend entry.
+FIELD_PALETTE = [
+    "#2E7D32",
+    "#0072B2",
+    "#D55E00",
+    "#CC79A7",
+    "#8C564B",
+    "#9467BD",
+    "#17BECF",
+    "#B8860B",
+    "#1F77B4",
+    "#6A3D9A",
+]
 
 
 def _median(values):
@@ -756,6 +773,59 @@ def _weather_figure(grower_year: dict, base: dict, anomaly: dict, year: int) -> 
     return figure.to_plotly_json()
 
 
+def _monthly_ndvi_figure(months: dict[str, dict], crops: dict[str, dict]) -> dict:
+    """One line per field, one point per month, gaps left as gaps.
+
+    ``connectgaps: False`` is the whole point of this chart: a month with no
+    cloud-free pass is missing evidence, and a line drawn through it would be a
+    claim the satellite did not make.
+    """
+
+    labels = [MONTH_LABELS[month - 3] for month in monthly.MONTHS]
+    figure = go.Figure()
+    for index, field_id in enumerate(sorted(months["3"]["ndvi"]) if months else []):
+        values = [
+            (months[str(month)]["ndvi"].get(field_id) or {}).get("value")
+            for month in monthly.MONTHS
+        ]
+        if all(value is None for value in values):
+            continue
+        color = FIELD_PALETTE[index % len(FIELD_PALETTE)]
+        figure.add_trace(
+            go.Scatter(
+                x=labels,
+                y=values,
+                mode="lines+markers",
+                connectgaps=False,
+                name=field_id,
+                ids=[field_id] * len(labels),
+                line={"color": color, "width": 1.5},
+                marker={"size": 6, "color": color},
+                opacity=0.55,
+                customdata=[[(crops.get(field_id) or {}).get("name") or "unknown"] * len(labels)],
+                hovertemplate=(
+                    "<b>%{text}</b> %{customdata[0]}<br>%{x}: %{y:.2f}"
+                    "<extra></extra>"
+                ),
+                text=[field_id] * len(labels),
+            )
+        )
+
+    figure.update_layout(
+        height=380,
+        margin={"l": 60, "r": 10, "t": 20, "b": 45},
+        plot_bgcolor="white",
+        hovermode="closest",
+        legend={"orientation": "h", "y": -0.18, "x": 0, "font": {"size": 10}},
+        yaxis={"title": "Monthly mean NDVI", "range": [0, 1]},
+        xaxis={"title": ""},
+        showlegend=True,
+    )
+    figure.update_xaxes(gridcolor="#eeeeee")
+    figure.update_yaxes(gridcolor="#e6e6e6")
+    return figure.to_plotly_json()
+
+
 def _grower_weather_year(per_field: dict[str, dict]) -> dict:
     """Field-mean weather for one year (fields share a gridded product)."""
 
@@ -773,6 +843,12 @@ def _grower_weather_year(per_field: dict[str, dict]) -> dict:
         },
         "hot_days": round(statistics.fmean(item["hot_days"] for item in per_field.values())),
         "heavy_rain_days": round(statistics.fmean(item["heavy_rain_days"] for item in per_field.values())),
+        "monthly_hot_days": {
+            month: round(
+                statistics.fmean(item["monthly_hot_days"].get(month, 0) for item in per_field.values())
+            )
+            for month in months
+        },
         "longest_dry_spell_days": max(item["longest_dry_spell_days"] for item in per_field.values()),
     }
 
@@ -834,6 +910,15 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
         }
         for item in grower.fields
     }
+    # Full records (not just the peak) for the month view: the monthly mean and
+    # the through-month maximum both come from the same scene list.
+    ndvi_scene_records = {
+        item.field_id: {
+            candidate: ndvi_all_years[candidate].get(item.field_id) for candidate in YEARS
+        }
+        for item in grower.fields
+    }
+    field_soil = {item.field_id: soil_health.score_soil(item.soil) for item in grower.fields}
     ndvi_by_year = {year: ndvi_all_years[year] for year in years}
     # The climatology baseline always uses every complete year on disk, not
     # only the years being rendered, so a single-year run still compares
@@ -850,6 +935,7 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
         year: _grower_weather_year(metrics) for year, metrics in all_metrics.items()
     }
     base = weather_mod.climatology(grower_weather)
+    month_base = monthly.month_baseline(grower_weather)
     weather_by_year = {year: all_metrics[year] for year in years if year in all_metrics}
 
     year_payloads = {}
@@ -889,6 +975,16 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
         gaps = risk.gap_rows(records)
         note = findings.soil_note(records)
         soil_rows = _soil_table(records)
+        months = monthly.build_months(
+            grower,
+            year=year,
+            years=YEARS,
+            crops=crops,
+            ndvi_scenes=ndvi_scene_records,
+            soil_by_field=field_soil,
+            grower_weather=grower_weather,
+            baseline=month_base,
+        )
 
         ndvi_values = [record["ndvi"]["value"] for record in records if record.get("ndvi")]
         soil_values = [record["soil"]["score"] for record in records if record.get("soil")]
@@ -914,7 +1010,9 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
                 "ndvi": _ndvi_figure(records, crops),
                 "scatter": _scatter_figure(records, correlation),
                 "weather": _weather_figure(grower_weather[year], base, anomaly, year),
+                "monthly_ndvi": _monthly_ndvi_figure(months, crops) if months else None,
             },
+            "months": months,
             "correlation": correlation,
             "crops": crops,
             "field_weather": weather_by_year[year],
@@ -1003,6 +1101,8 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
                 "USDA CDL crop class per year",
             ],
             "field_maps": field_maps,
+            "month_labels": {str(month): label for month, label in monthly.MONTH_LABELS.items()},
+            "month_baseline": month_base,
         },
         "years": year_payloads,
     }

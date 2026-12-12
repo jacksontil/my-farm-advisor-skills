@@ -35,7 +35,8 @@ The design constraints shaped everything else:
   mosaic and one per field for the zoom — so it can be emailed, archived, or
   opened on a laptop in a truck with no connectivity.
 - **One grower, one year at a time.** Dropdowns switch the crop year and the
-  field; the page re-renders from the embedded payload without reloading or
+  field; a slider moves the whole page to the end of any month from March to
+  November. Everything re-renders from the embedded payload without reloading or
   fetching.
 - **Field-relative, not farm-relative.** Risk compares a field with *its own*
   history, so a strong field in a good year is not flagged just because a
@@ -45,10 +46,12 @@ The design constraints shaped everything else:
   explain none of the differences between them.
 - **Say what is missing.** Fields without a layer stay visible, are excluded
   from the panels that need it, and are named in a data-gap table.
-- **Answers at two scales.** The farm view ranks every field; a drill-down takes
-  one field at a time to its own season, its own history, and its own imagery,
-  because "which field first" and "what is happening in this field" are
-  different questions.
+- **Answers at two scales, and at any point in the season.** The farm view ranks
+  every field; a drill-down takes one field at a time to its own season, its own
+  history, and its own imagery; the month slider re-answers the farm question
+  with only the evidence available at that date. "Which field first", "what is
+  happening in this field", and "what did I know in July" are different
+  questions, and each deserves its own view rather than a caveat.
 
 The Iowa grower is the prototype because all 10 fields have full five-year
 Sentinel-2 and SSURGO coverage, so the page is exercised end to end rather than
@@ -89,7 +92,7 @@ anomalies of −158 mm and +173 mm.
 **Soil.** SSURGO topsoil properties per field: organic matter %, pH, drainage
 class, and available water capacity. All ten Iowa fields are Webster series,
 "Poorly drained" — typical of tile-drained Kossuth County ground — which has a
-direct consequence for scoring, discussed in §5.
+direct consequence for scoring, discussed in §6.
 
 **Crop.** CDL gives a dominant class per field per year; the page shows crop as a
 name (Corn / Soybeans), never a nested object.
@@ -125,10 +128,11 @@ name (Corn / Soybeans), never a nested object.
 
 ### Header
 
-Grower and farm name, field count, and two dropdowns: crop year and field.
-The year defaults to the latest; the field defaults to `All fields`, which is
-the farm view described on this page. Picking a field opens the drill-down
-section (see §4).
+Grower and farm name, field count, two dropdowns (crop year and field), and a
+month slider. The year defaults to the latest; the field defaults to
+`All fields`, which is the farm view described on this page; the slider defaults
+to `Season`. Picking a field opens the drill-down section (see §5); moving the
+slider to a month switches the page to that month's as-of view (see §4).
 
 ### Findings
 
@@ -157,6 +161,11 @@ rainfall with its signed anomaly; average soil score; and GDD with its anomaly.
 No average is shown without the *n* it was computed from — a card reading
 "0.89" always carries "10 of 10 fields" underneath.
 
+With a month selected the row becomes the as-of row: fields; that month's
+average NDVI (with its scene count); rain to date; GDD to date; hot days to
+date. The last three carry their change against the multi-year average **at the
+same date**, so "−14 mm" means behind by August, not behind for the year.
+
 ### Field map
 
 Field polygons as filled SVG traces over an Esri World Imagery mosaic embedded
@@ -165,6 +174,13 @@ distorted by latitude. Fill is the 0–100 soil score on a red-to-green ramp
 (grey where SSURGO is absent); opacity 0.72 with a 1 px white outline keeps
 boundaries legible against imagery. Hover shows field id, acres, crop, peak
 NDVI, and soil score. Centre and zoom come from the grower bounding box.
+
+In a month view the same polygons are recoloured by that month's mean NDVI on a
+red-yellow-green ramp, grey for a field with no clear scene, and the colorbar
+retitles to `Monthly NDVI` with 0.1–0.9 ticks. Hover carries the month value,
+the number of clear scenes and their dates, and the soil score. Nothing is
+re-fetched or re-projected: the page restyles the traces it already has, which
+is why a month change costs no build or network time.
 
 The basemap decision is worth recording: Plotly's MapLibre raster layers render
 blank under headless SwiftShader, so the mosaic is baked in at build time
@@ -193,7 +209,15 @@ Three stacked panels sharing a March–November x-axis: monthly rainfall bars wi
 the multi-year mean as a dotted line; monthly rainfall anomaly bars (blue wet,
 orange dry, each labelled with its signed value); and cumulative GDD against the
 multi-year mean. Values are the grower mean for the selected year versus the
-2021–2025 mean.
+2021–2025 mean. In a month view the selected month is shaded across all three
+panels.
+
+### Monthly NDVI by field
+
+One line per field across the nine months, monthly means only, with
+`connectgaps: false`: a month with no clear pass is a break in the line, not a
+straight segment through it. Clicking a line selects that field. The caption is
+explicit that a gap is missing evidence and that pass timing shifts the value.
 
 ### Soil components table
 
@@ -218,27 +242,108 @@ Data gaps lists field, acres, and missing layers, and appears only when
 something is missing. The footer records sources, generation time, and the
 method note.
 
-Every map polygon, NDVI bar, scatter point, and row in the two tables is a
-click target: clicking one selects that field, which opens the drill-down in
-§4 and highlights the field everywhere else.
+Every map polygon, NDVI bar, scatter point, monthly-NDVI line, and row in the
+two tables is a click target: clicking one selects that field, which opens the
+drill-down in §5 and highlights the field everywhere else.
 
 ---
 
-## 4. Field drill-down
+## 4. Month-by-month view
+
+The farm view answers "which field first" for a finished season. The month
+slider answers "what did I know at the end of July". It runs from `Season`
+(default) through March to November, with a `Play` button that steps one month
+every 1.2 seconds.
+
+The distinction is not cosmetic, so the page enforces three rules:
+
+- **The map shows that month's own scenes.** If a field had no cloud-free pass
+  in August, it is grey and its tooltip says "no clear scene in Aug". A value is
+  never carried forward and never interpolated to fill the month.
+- **Fields to watch use a through-month maximum and a through-month baseline.**
+  The NDVI input is the highest scene mean from March 1 to that date; the
+  baseline is the same figure in the field's other years, leave-one-out. A July
+  number compared with a full-season mean would make every field look short.
+- **Rain, GDD, and hot days are cumulative from March 1**, compared with the
+  multi-year average **at the same date**. "−14 mm to Aug 31" means behind by
+  the end of August, not behind for the year.
+
+### 4.1 Map
+
+Fields are recoloured in place by the month's mean NDVI on a red-yellow-green
+ramp (the same "red is sparser" language as the soil score), grey for no scene,
+with the colorbar retitled to `Monthly NDVI` and 0.1–0.9 ticks. The tooltip
+gives the value, the number of clear scenes and their dates, and the soil score:
+
+> **ia-csb-6** 596 ac · Soybeans — Aug NDVI 0.82 · 1 clear scene: Aug 28 —
+> Soil score: 72 (fair)
+
+August 2025 shows all ten fields between 0.82 and 0.91. March 2025 is the
+instructive case: five fields had no clear pass at all, and the five that did
+read 0.004–0.16 — bare soil, and two passes over snow, not crop.
+
+### 4.2 Key numbers
+
+The KPI row swaps to fields, average NDVI for that month (with its scene count),
+rain to date, GDD to date, and hot days to date. For 2025 at August 31: 755 mm
+(+174 mm vs the five-year mean to that date), 1,475 GDD (−14), 5 hot days
+(−14.6 vs the mean). The NDVI card says "bare soil, not canopy" when the month's
+average is below 0.30, because a thin April signal is normal and should not read
+as a failing crop.
+
+### 4.3 Fields to watch
+
+Rebuilt per month from the same model — 60 % own-history NDVI shortfall, 40 %
+soil deficit, the same ponding cap of three. Only the input horizon changes,
+and the reason text says so:
+
+> highest NDVI through Aug 31: 0.82 on 2025-08-28, −0.06 vs its own
+> through-Aug 31 mean (0.88)
+
+| Date | Top of the table | Reading |
+| --- | --- | --- |
+| Mar 31 | ia-csb-7, risk 100, driver `Soil` | No canopy yet; the soil score is the only signal that separates fields |
+| Aug 31 | ia-csb-6, risk 53, `NDVI` + `Ponding watch` | Wet season, poorly drained, and below its own through-August mean |
+| Oct 31 (2024) | ia-csb-5, risk 86, `NDVI` + `Ponding watch` | The wet-year case, still visible once the season closes |
+
+**The bare-soil floor.** Two Iowa fields read 0.005 and 0.004 NDVI on 2025-03-06
+— real Sentinel-2 means over snow. At the model's "0.08 below the mean is full
+risk" scale, that ranked them as the worst fields on the farm in March, which is
+nonsense. Scenes below 0.30 NDVI are therefore kept on the map and in the charts
+but withheld from the risk input: the field is ranked on soil alone, and the
+note names it. This is a floor on *interpretation*, not a change to the data.
+
+### 4.4 Charts
+
+The weather chart keeps its three panels and gains a shaded band on the selected
+month. A new panel, **Monthly NDVI by field**, draws one line per field across
+March–November with `connectgaps: false`: a month without a pass breaks the
+line. In 2025 the March gap is visible for five of the ten fields, and
+ia-csb-7's March point (0.004) sits alone at the bottom — the snow scene, shown
+as measured and excluded from the ranking.
+
+Findings, the peak-NDVI ranking, and the soil-vs-NDVI scatter stay full-season;
+the line under the slider says so whenever a month is selected, so a reader
+cannot mistake a season chart for an as-of one.
+
+---
+
+## 5. Field drill-down
 
 The farm view answers "which field first". The drill-down answers "what is
 happening in this field". Selecting a field — from the dropdown, a map polygon,
-an NDVI bar, a scatter point, or a table row — opens a section directly under
-the field map; `All fields` closes it again and restores the farm view exactly.
+an NDVI bar, a scatter point, a monthly-NDVI line, or a table row — opens a
+section directly under the field map; `All fields` closes it again and restores
+the farm view exactly.
 
 Selection is one shared state, so what is highlighted on the map is what the
 tables and charts describe. The selected polygon gets a 5 px yellow outline and
-the other fields fade to 0.3 opacity; the matching bar and scatter point stay
-full strength while the rest pale; the matching row in each table is tinted.
-Changing the year keeps the selection, so a field can be followed across
-seasons.
+the other fields fade to 0.3 opacity; the matching bar, scatter point, and
+monthly line stay full strength while the rest pale; the matching row in each
+table is tinted. Changing the year keeps the selection and the month, so a field
+can be followed across seasons and across the season.
 
-### 4.1 Header
+### 5.1 Header
 
 Field id, acres, and crop, then pills: soil score and band, risk score and
 driver, any ponding/monitor flag, and a missing-layer pill when a layer is
@@ -249,7 +354,7 @@ For `ia-csb-6` in 2025: **soil 72 (fair)**, **risk 53 with an NDVI driver**,
 **Ponding watch**, reason "peak NDVI 0.82 on 2025-08-28, −0.06 vs its own
 multi-year mean (0.88); wet season and poorly drained soil point to ponding".
 
-### 4.2 Season NDVI against the field's own history
+### 5.2 Season NDVI against the field's own history
 
 Three lines: this year's scene means (green, with the measured dates), the
 field's leave-one-out multi-year mean (dashed grey), and the farm mean for the
@@ -270,7 +375,7 @@ Reading it: `ia-csb-6` tracks the farm mean through June and July, then falls
 below its own average in August, which is the shape the risk score is
 responding to.
 
-### 4.3 Field zoom
+### 5.3 Field zoom
 
 The polygon alone on its own embedded Esri mosaic, sharpened for field scale
 (760 px tile budget, 12 % viewport padding), with a north arrow and a label
@@ -279,7 +384,7 @@ scale the imagery inside the boundary — tile lines, ponded spots, residue,
 headlands — is the evidence, and a soil-colour wash would hide exactly what a
 scout is looking for.
 
-### 4.4 Crop history
+### 5.4 Crop history
 
 One row per CDL year: crop, peak NDVI, peak date, with the year on screen
 marked. For `ia-csb-6`:
@@ -297,7 +402,7 @@ the fast path for "how did this field do the year before". Rows for years
 outside the current build are greyed and not clickable, because switching to a
 year with no page would strand the view.
 
-### 4.5 Season weather
+### 5.5 Season weather
 
 The field's own storyline for March 1 – November 30, drawn as three stacked
 charts: daily rainfall, Tmax/Tmin with the 32 °C and 0 °C reference lines and
@@ -312,7 +417,17 @@ field-season storyline engine (`season_frame`, `cumulative_gdd`,
 storyline PNG agree on the rain total, the GDD curve, the frost dates, and the
 heavy-rain days.
 
-### 4.6 Soil components against the farm average
+### 5.6 Monthly NDVI, rain, and GDD
+
+A compact three-panel strip under the season weather chart: the field's own
+monthly NDVI (gaps where no pass), monthly rain bars, and cumulative GDD. The
+month selected on the slider is shaded. It answers the follow-up question a
+drill-down invites — "which month did this field actually fall behind?" — without
+leave the panel. For `ia-csb-6` in 2025, NDVI climbs 0.16 (April), 0.19 (May),
+0.50 (June), 0.64 (July), 0.82 (August), then falls to 0.30 in September; March
+has no pass.
+
+### 5.7 Soil components against the farm average
 
 Organic matter, pH, drainage, and AWC side by side with the farm average: raw
 value, subscore, and the signed difference, plus a weighted-score row. For
@@ -321,17 +436,17 @@ scores 70.8 (+4.7), AWC 14.26 in scores 100 (+12.5), drainage is the farm's
 single class, and the total is 72 against a farm average of 68. Drainage's farm
 value is the modal class, not an averaged number that would mean nothing.
 
-### 4.7 What the drill-down does not do
+### 5.8 What the drill-down does not do
 
 It does not change any number: risk, soil score, and findings are computed once
 per year and shared by every panel. It does not add a layer: the curve uses the
 scenes already read for the peak ranking, and the weather uses the field's own
 `daily_weather.csv`. It does not claim more precision than the data has — see
-the limits in §6.
+the limits in §7.
 
 ---
 
-## 5. How the 0–100 soil health score is built
+## 6. How the 0–100 soil health score is built
 
 The score summarises SSURGO topsoil properties that drive corn and soybean
 productivity. It ranks fields inside one grower. It is **not** a lab test, a
@@ -385,7 +500,7 @@ total is auditable, and the weights are constants in `soil_health.py`
 
 ---
 
-## 6. Analytical interpretation
+## 7. Analytical interpretation
 
 ### Key patterns
 
@@ -478,6 +593,14 @@ irrigation** — an early version did, and it was wrong.
   measured plateau.
 - **The drill-down does not add data.** It re-presents the same scenes, weather,
   soil, and CDL that the farm view uses. A prettier curve is not more evidence.
+- **A month is a handful of passes, sometimes one.** A month with no clear pass
+  is grey, not zero, and a single late pass reads lower than an early one even
+  in a healthy field. Pass timing moves the monthly value as much as the crop
+  does.
+- **The month ranking is as-of, not a forecast.** In March it is a soil ranking
+  because NDVI has no canopy signal yet; it improves as the season supplies
+  scenes, and it can disagree with the full-season table — that disagreement is
+  the point, not a bug.
 - **The soil score is an index, not a lab test.** It comes from SSURGO survey
   data at map-unit scale, not from samples taken in these fields. It ranks
   fields for scouting priority; it does not measure this year's fertility. Any
@@ -489,7 +612,7 @@ irrigation** — an early version did, and it was wrong.
 
 ---
 
-## 7. AI usage documentation
+## 8. AI usage documentation
 
 ### Tooling
 
@@ -506,15 +629,16 @@ provenance of the artifact, not incidental.
 
 ### What the AI produced
 
-- The `grower_dashboard` package — 13 modules covering payload assembly, NDVI
+- The `grower_dashboard` package — 14 modules covering payload assembly, NDVI
   aggregation, weather summaries, the soil score, risk ranking, findings
   generation, figures, the embedded basemaps, the field drill-down, the NDVI
-  curve maths, and the HTML shell.
-- 25 offline tests in `test_grower_dashboard.py` (87 total across the dashboard
+  curve maths, the month view, and the HTML shell.
+- 34 offline tests in `test_grower_dashboard.py` (96 total across the dashboard
   and pipeline suites).
 - The subskill documentation: `GUIDE.md`, `references/methods.md`,
   `references/soil-health-score.md`, `references/dashboard-spec.md`.
-- The rendered 7.1 MB dashboard for `ia-grower`, 2021–2025, with the drill-down.
+- The rendered 7.6 MB dashboard for `ia-grower`, 2021–2025, with the drill-down
+  and the month view.
 - This document.
 
 ### What was reviewed and changed by hand
@@ -538,6 +662,10 @@ trusting the summary:
 | Plotly annotation rendered `&middot;` as literal text in the zoom label | Used the character itself in annotation strings, which are not parsed as HTML |
 | Crop history showed only the years in the current build, so a one-year run had a one-row history | History always covers the five CDL years; years without a page are marked and are not click targets |
 | Detail weather caption listed all fifteen threshold events | Capped at six, sorted worst-first, with the remainder counted |
+| Month view ranked snow-covered fields (NDVI 0.005 on 2025-03-06) as the worst on the farm | Scenes under 0.30 stay on the map but leave the risk input; the note names the fields and says they are ranked on soil alone |
+| Month band shaded July when August was selected | The weather chart has categorical month axes, so a date-coordinate band landed on the wrong month; bands are paper-referenced, one ninth per month |
+| Slider labels collided (`SeasonMar`) and drifted from the thumb | Labels pinned to the ten thumb positions with `calc(8px + (100% - 16px) * i / 9)` |
+| NDVI colorbar lost its tick labels after restyling | Tick values were still 0–100; the month view swaps `tickvals` with the range |
 
 ### How AI output was verified
 
@@ -549,11 +677,14 @@ trusting the summary:
   section checked against `references/dashboard-spec.md`, including the
   drill-down: a field selected from the dropdown, from a table row, and from a
   map polygon; a crop-history click moving the year dropdown; and the farm view
-  restored on `All fields`. Console and page errors were captured, not ignored.
-- **Tests before claims.** The 25 dashboard tests and `./scripts/validate.sh`
+  restored on `All fields`. The month view was checked at March (grey fields,
+  snow scenes), August (all fields in canopy) and October 2024 (ponding case),
+  with the Play button stepped forward and the season view restored byte-for-
+  byte. Console and page errors were captured, not ignored.
+- **Tests before claims.** The 34 dashboard tests and `./scripts/validate.sh`
   run before commits; the validator gates skill layout, provenance, forbidden
   paths, and asset policy.
-- **Review-fix rounds recorded.** Three review rounds of corrections (the table
+- **Review-fix rounds recorded.** Four review rounds of corrections (the table
   above) are separate commits, so the change history shows what was caught and
   when.
 
@@ -563,7 +694,7 @@ claims were defensible, and which ones had to be deleted.
 
 ---
 
-## 8. Reproducing it
+## 9. Reproducing it
 
 ```bash
 export DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime
@@ -581,7 +712,8 @@ the exact command.
 
 The rendered HTML is **not** committed to this repository. Generated outputs
 outside skill example fixtures are excluded by [ASSET_POLICY.md](ASSET_POLICY.md);
-the file is ~7.1 MB and is expected to be regenerated at runtime. See
+the file is ~7.6 MB (payload 2.7 MB) and is expected to be regenerated at
+runtime. See
 [`reports/final-project/README.md`](reports/final-project/README.md) for where
 the submission copy lives and how to rebuild it.
 

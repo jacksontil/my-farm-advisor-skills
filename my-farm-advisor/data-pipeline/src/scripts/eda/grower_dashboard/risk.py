@@ -107,8 +107,15 @@ def build_risk_rows(
     ndvi_baselines: dict[str, float] | None = None,
     *,
     wet_year: bool = False,
+    horizon: str | None = None,
 ) -> list[dict]:
-    """Rank fields that have at least one growth or soil signal."""
+    """Rank fields that have at least one growth or soil signal.
+
+    ``horizon`` names the last date the view is allowed to use ("2025-07-31").
+    When it is set the NDVI input is expected to be a through-horizon maximum
+    and the wording changes, so a July ranking cannot be read as a season
+    verdict. The model, weights, and ponding rule are otherwise identical.
+    """
 
     baselines = ndvi_baselines or {}
     scored = [
@@ -194,6 +201,7 @@ def build_risk_rows(
                     soil_values,
                     best_soil_field,
                     ponding=False,
+                    horizon=horizon,
                 ),
                 "action": _action(dominant, False),
                 "action_short": _action_short(dominant, False),
@@ -238,16 +246,23 @@ def _reason(
     soil_values: dict[str, float],
     best_soil_field: str | None,
     ponding: bool,
+    horizon: str | None = None,
 ) -> str:
     peak = record.get("ndvi")
     soil = record.get("soil")
     ndvi_part = ""
     if peak and baseline is not None:
         delta = peak["value"] - baseline
-        ndvi_part = (
-            f"peak NDVI {peak['value']:.2f} on {peak['date']}, "
-            f"{delta:+.2f} vs its own multi-year mean ({baseline:.2f})"
-        )
+        if horizon:
+            ndvi_part = (
+                f"highest NDVI through {horizon}: {peak['value']:.2f} on {peak['date']}, "
+                f"{delta:+.2f} vs its own through-{horizon} mean ({baseline:.2f})"
+            )
+        else:
+            ndvi_part = (
+                f"peak NDVI {peak['value']:.2f} on {peak['date']}, "
+                f"{delta:+.2f} vs its own multi-year mean ({baseline:.2f})"
+            )
 
     soil_part = ""
     if soil:
@@ -316,17 +331,25 @@ def gap_rows(records: list[dict]) -> list[dict]:
     ]
 
 
-def risk_note(wet_year: bool) -> str:
+def risk_note(wet_year: bool, horizon: str | None = None) -> str:
+    scope = (
+        f"View as of {horizon}: only scenes and weather through that date are used, "
+        "and each field is compared with its own mean at the same point in the season. "
+        if horizon
+        else ""
+    )
     if wet_year:
         return (
-            "Ranked by NDVI shortfall against each field's own multi-year mean and by "
+            scope
+            + "Ranked by NDVI shortfall against each field's own multi-year mean and by "
             "soil score. Weather is not scored because all fields share it. This wet "
             "season pulled most fields below their own NDVI mean, so only the three "
             "worst-affected poorly drained fields get a ponding check; the rest are "
             "marked monitor. These fields are rain-fed."
         )
     return (
-        "Ranked by NDVI shortfall against each field's own multi-year mean and by "
+        scope
+        + "Ranked by NDVI shortfall against each field's own multi-year mean and by "
         "soil score. Weather is not scored because all fields share the same gridded "
         "weather product, so it cannot explain field-to-field differences. These "
         "fields are rain-fed."

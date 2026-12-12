@@ -5,17 +5,19 @@ One HTML file per grower. Self-contained, interactive, readable at 1280 px.
 ## Page order
 
 1. Header: grower, farm, field count, crop-year dropdown, field dropdown
-   (`All fields` = the farm view), coverage note.
+   (`All fields` = the farm view), month slider (`Season` + Mar-Nov, Play
+   button), scope line, coverage note.
 2. Findings: up to nine generated sentences.
 3. KPI row: five cards.
 4. Field map.
 5. Field detail — hidden until a field is selected (section below).
 6. NDVI ranking and soil-vs-NDVI scatter, side by side.
 7. Weather: three stacked panels.
-8. Soil components table.
-9. Fields to watch table.
-10. Data gaps table (hidden when empty).
-11. Footer: sources, generation time, method note.
+8. Monthly NDVI by field.
+9. Soil components table.
+10. Fields to watch table.
+11. Data gaps table (hidden when empty).
+12. Footer: sources, generation time, method note.
 
 ## KPI cards
 
@@ -159,28 +161,68 @@ Generated per year, in this order:
 
 ## Interaction
 
-Two `<select>` controls: crop year and field. Changing either re-renders the
-figures and tables from the embedded payload; no page reload, no fetch.
+Two `<select>` controls (crop year, field) and one month `<input type="range">`
+with a Play button. Changing any of them re-renders the figures and tables from
+the embedded payload; no page reload, no fetch.
 
 Selection is shared across the page. A click selects a field from:
 
 - any polygon on the field map;
 - a bar in the NDVI ranking;
 - a point in the soil-vs-NDVI scatter;
+- a line or marker in the monthly NDVI chart;
 - a row in the soil components table or the fields-to-watch table;
 - the field dropdown.
 
 The selected field is highlighted everywhere: a 5 px yellow outline on the map
 with the other fields dimmed to 0.3 opacity, a full-strength bar or marker in
-the two charts, and a tinted row in both tables. `All fields` clears it.
+the charts, a full-strength line in the monthly chart, and a tinted row in both
+tables. `All fields` clears it.
 
 Clicking a crop-history row switches the crop year and keeps the field
 selected, so the detail panels re-render for that season and the year dropdown
-follows. Changing the year any other way keeps the selected field too.
+follows. Changing the year any other way keeps the selected field and month too.
 
 A field with no NDVI or no weather for the selected year still opens; the
 affected panel shows a sentence naming what is missing instead of an empty
 chart.
+
+## Month view
+
+`Season` is the leftmost slider stop and the default; the farm view is byte-for-
+byte the full-season page. Months run Mar-Nov; `Play` steps one month every
+1.2 s and stops at November.
+
+In a month view:
+
+- **Key numbers** swap to: fields, average NDVI *that month*, rain to date, GDD
+  to date, hot days to date. The last three carry the change against the
+  multi-year average computed at the same date. A to-date average is never a
+  full-season mean.
+- **Field map** recolours polygons by that month's mean NDVI on a red-yellow-
+  green ramp, with grey for a field with no clear scene that month. The
+  colorbar retitles to `Monthly NDVI` with 0.1-0.9 ticks. Hover shows the value,
+  the scene count, the scene dates, and the soil score. The section subtitle
+  names the month and the grey rule.
+- **Fields to watch** is rebuilt from data available through the month end:
+  highest NDVI from March 1 to that date, against the field's leave-one-out
+  through-month baseline, same weights and ponding cap. The reason reads
+  "highest NDVI through Aug 31: ..." and the note opens with the scope.
+- **Weather** keeps its three panels and gains a shaded band on the selected
+  month.
+- **Monthly NDVI by field** is a new chart: one line per field, one point per
+  month, `connectgaps: false` so a missing pass is a visible gap. The band is
+  drawn here too.
+- **Field detail** gains a monthly strip (NDVI, rain, cumulative GDD) with the
+  selected month shaded, and its header/reason follow the as-of ranking.
+
+Below `CANOPY_FLOOR = 0.30` a scene is soil, residue, snow, or water, not
+canopy. Such scenes stay on the map and in the monthly chart but are withheld
+from the risk input; the note lists the affected fields and says they are ranked
+on soil alone.
+
+Findings, the peak-NDVI ranking, and the scatter stay full-season; the scope
+line under the slider says so whenever a month is selected.
 
 ## Review checklist
 
@@ -194,6 +236,13 @@ chart.
 - With no field selected the page matches the pre-drill-down layout exactly.
 - Selecting a field fills every detail panel, and clearing it hides the section.
 - A crop-history click moves the year dropdown to the same year.
+- `Season` reproduces the full-season page: soil fills, soil colorbar, season
+  KPIs, full-season risk rows, no bands.
+- In a month view the map has grey fields only where the payload says
+  `null` — never for a field that has a scene.
+- The month band sits on the selected month in the weather chart, the monthly
+  NDVI chart, and the detail strip.
+- Rain/GDD/hot-day deltas use the multi-year average at the same date.
 - Scatter labels do not collide, and its axes are zoomed to the data.
 - No literal `&middot;` in header text, no `[object Object]` in Crop.
 - Positive anomalies carry a `+` sign.

@@ -179,6 +179,46 @@ class, not an averaged number that would mean nothing.
 scale the imagery inside the boundary is the evidence, and a soil-colour wash
 would hide it.
 
+## Month view
+
+The slider adds one derived layer; nothing is recomputed from the runtime tree
+at view time.
+
+**Monthly NDVI.** The mean of a field's clear scenes whose date falls inside the
+calendar month. No scene means `null`, not a carried-forward or interpolated
+value: the map paints it grey and the line chart breaks. Monthly means are not
+comparable across months in interpretation -- the same 0.2 is bare soil in April
+and a thin canopy in July -- so the page always names the month.
+
+**To-date weather.** Rain and hot days are summed from March 1 to the last day
+of the month; GDD is the cumulative value at that date (accumulated from January
+1, so the March number matches the storyline). The comparison is the mean of the
+same to-date figure in every other year on disk, computed at the same date.
+Averaging full-season totals and calling it the "to-date mean" would compare
+August with November.
+
+**As-of risk.** Identical model, restricted input:
+
+- NDVI input = highest scene mean from March 1 to the month end (a measured
+  maximum, not an interpolation);
+- baseline = the same through-month maximum in the field's other years, with
+  the same leave-one-out rule;
+- the 60/40 weights, the 0.08 NDVI scale, the ponding cap of three, and the
+  action strings are unchanged.
+
+The reason text and the note name the horizon so a July ranking cannot be read
+as a season verdict. The wet-year flag uses the to-date rainfall anomaly, so a
+ponding watch appears when the season is wet *by that date*.
+
+**Canopy floor.** Scenes below 0.30 NDVI are mostly soil, residue, snow, or
+water. Two Iowa fields read 0.005 and 0.004 on 2025-03-06 over snow; at the
+model's 0.08 scale that is a full-risk shortfall. Those values stay on the map
+and the monthly chart -- they are real measurements -- but the risk input is
+withheld until a field's through-month maximum clears 0.30, so early-season
+rankings lean on soil and the note names the fields. The floor also covers the
+April-May emergence period, where reflectance is dominated by the soil
+background rather than canopy.
+
 ## Sampling caveats
 
 - Weather is NASA POWER gridded data at the field centroid; adjacent fields can
@@ -191,6 +231,9 @@ would hide it.
 - A drill-down curve is an interpolation between acquisitions; the flat
   segments outside each year's scene span are the absence of evidence, not a
   measured plateau.
+- A monthly NDVI value can rest on a single pass, and that pass's date matters:
+  a late-July acquisition reads lower than an early-July one even in a healthy
+  field. A grey month is missing evidence, not a zero.
 
 ## Units
 

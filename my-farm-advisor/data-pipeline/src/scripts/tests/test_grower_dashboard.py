@@ -37,6 +37,7 @@ from scripts.eda.grower_dashboard import (  # noqa: E402
     dashboard,
     detail,
     findings,
+    monthly,
     qa,
     risk,
     soil_health,
@@ -552,6 +553,154 @@ def test_html_wires_the_field_selector_and_drilldown(tmp_path: Path):
         assert marker in document
     # The drill-down must not carry a filesystem path.
     assert str(tmp_path) not in document
+    assert "file://" not in json.dumps(payload)
+
+
+def _grower_year(rain: dict, gdd: dict, hot: dict) -> dict:
+    return {
+        "monthly_rain": rain,
+        "cumulative_gdd_by_month": gdd,
+        "monthly_hot_days": hot,
+    }
+
+
+def test_month_ndvi_returns_null_when_no_scene_fell_that_month():
+    scenes = [{"date": "2023-06-10", "mean": 0.5}, {"date": "2023-06-22", "mean": 0.7}]
+    june = monthly.month_ndvi(scenes, 6)
+    assert june["value"] == pytest.approx(0.6)
+    assert june["n"] == 2
+    assert june["dates"] == ["2023-06-10", "2023-06-22"]
+    # A missing month is a real answer, not something to carry forward.
+    assert monthly.month_ndvi(scenes, 7) is None
+
+
+def test_through_month_ndvi_ignores_scenes_after_the_horizon():
+    scenes = [{"date": "2023-06-10", "mean": 0.5}, {"date": "2023-08-20", "mean": 0.8}]
+    assert monthly.through_month_ndvi(scenes, 2023, 5) is None
+    assert monthly.through_month_ndvi(scenes, 2023, 6)["value"] == pytest.approx(0.5)
+    assert monthly.through_month_ndvi(scenes, 2023, 8)["value"] == pytest.approx(0.8)
+    assert monthly.through_month_ndvi(scenes, 2023, 8)["date"] == "2023-08-20"
+
+
+def test_bare_soil_and_snow_never_enter_the_risk_input():
+    # A real 2025-03-06 Iowa scene read 0.005 over snow. It is a measurement,
+    # but it is not canopy, so the ranking must not treat it as a shortfall.
+    snow = [{"date": "2025-03-06", "mean": 0.005}]
+    assert monthly.through_month_ndvi(snow, 2025, 3)["value"] == pytest.approx(0.005)
+    assert monthly.canopy_ndvi(snow, 2025, 3) is None
+    assert monthly.canopy_ndvi([{"date": "2025-06-10", "mean": 0.55}], 2025, 6)["value"] == 0.55
+
+
+def test_to_date_weather_sums_to_the_month_end():
+    frame = _weather_frame()
+    metrics = weather.season_metrics(frame, 2023)
+    year = dashboard._grower_weather_year({"test-csb-1": metrics})
+    may = monthly.to_date_weather(year, 5)
+    # 2 mm/day for Mar 1 - May 31 (92 days); GDD is 10/day on this fixture.
+    assert may["rain_mm"] == pytest.approx(184.0)
+    assert may["gdd"] == pytest.approx(920.0)
+    assert may["hot_days"] == 0
+    assert monthly.to_date_weather(year, 11)["rain_mm"] == pytest.approx(550.0)
+
+
+def test_month_baseline_averages_the_same_point_in_the_season():
+    zeros = {month: 0.0 for month in range(3, 12)}
+    a = _grower_year(
+        rain={**zeros, 3: 10.0, 4: 10.0, 5: 500.0},
+        gdd={**zeros, 3: 30.0, 4: 60.0, 5: 900.0},
+        hot={**{month: 0 for month in range(3, 12)}, 5: 5},
+    )
+    b = _grower_year(
+        rain={**zeros, 3: 20.0, 4: 20.0, 5: 0.0},
+        gdd={**zeros, 3: 10.0, 4: 20.0, 5: 30.0},
+        hot={**{month: 0 for month in range(3, 12)}, 5: 1},
+    )
+    base = monthly.month_baseline({2022: a, 2023: b})
+    assert base["3"]["rain_mm"] == pytest.approx(15.0)
+    # April compares April-to-date means (20 and 40), never the season totals.
+    assert base["4"]["rain_mm"] == pytest.approx(30.0)
+    assert base["4"]["gdd"] == pytest.approx(40.0)
+    assert base["5"]["hot_days"] == pytest.approx(3.0)
+    assert base["5"]["years"] == [2022, 2023]
+
+
+def test_as_of_risk_reads_only_through_the_horizon():
+    record = {
+        "field_id": "f1",
+        "acres": 10.0,
+        "crop": {"name": "Corn"},
+        "ndvi": {"value": 0.50, "date": "2023-06-10"},
+        "soil": None,
+    }
+    rows = risk.build_risk_rows([record], {"f1": 0.80}, horizon="Jun 30")
+    assert "highest NDVI through Jun 30" in rows[0]["reason"]
+    assert "through-Jun 30 mean" in rows[0]["reason"]
+    assert risk.risk_note(False, horizon="Jun 30").startswith("View as of Jun 30")
+    # The full-season wording is untouched.
+    season_rows = risk.build_risk_rows([record], {"f1": 0.80})
+    assert "peak NDVI 0.50" in season_rows[0]["reason"]
+    assert risk.risk_note(False).startswith("Ranked by NDVI shortfall")
+
+
+def test_payload_carries_nine_months_and_gaps(tmp_path: Path):
+    grower = _grower(tmp_path)
+    payload = build_payload(grower, (2023,))
+    block = payload["years"]["2023"]
+    months = block["months"]
+
+    assert sorted(months, key=int) == [str(month) for month in range(3, 12)]
+    # The fixture's only scene is on 2023-06-10, so June has a value and the
+    # shoulder months are honestly empty.
+    assert months["6"]["ndvi"]["test-csb-1"]["value"] == pytest.approx(0.86, abs=0.01)
+    assert months["3"]["ndvi"]["test-csb-1"] is None
+    assert months["3"]["no_scene"] == ["test-csb-1"]
+    assert months["3"]["weather"]["rain_mm"] == pytest.approx(62.0)
+    assert months["3"]["delta"]["rain_mm"] == pytest.approx(0.0)
+    assert isinstance(months["8"]["risk_table"], list)
+    assert payload["meta"]["month_labels"]["8"] == "Aug"
+    assert payload["meta"]["month_baseline"]["8"]["years"]
+
+    record = block["field_detail"]["test-csb-1"]
+    assert sorted(record["weather"]["monthly_rain"], key=int) == [str(m) for m in range(3, 12)]
+    assert record["weather"]["monthly_gdd_cum"]["3"] == pytest.approx(310.0)
+    assert sorted(record["ndvi"]["monthly"], key=int) == [str(m) for m in range(3, 12)]
+    assert record["ndvi"]["monthly"]["3"] is None
+    assert block["figures"]["monthly_ndvi"]["data"][0]["y"][0] is None
+
+
+def test_qa_flags_a_missing_month(tmp_path: Path):
+    grower = _grower(tmp_path)
+    payload = build_payload(grower, (2023,))
+    assert qa.check_payload(payload)["status"] == "pass"
+
+    payload["years"]["2023"]["months"].pop("7")
+    report = qa.check_payload(payload)
+    assert report["status"] == "fail"
+    assert any(item["check"].endswith("month view") and item["status"] == "fail" for item in report["checks"])
+
+
+def test_html_wires_the_month_slider(tmp_path: Path):
+    grower = _grower(tmp_path)
+    payload = build_payload(grower, (2023,))
+    html_path = write_dashboard(payload, tmp_path / "out" / "dash.html", "Test dashboard")
+    document = html_path.read_text(encoding="utf-8")
+
+    for marker in (
+        'id="month"',
+        'id="month-play"',
+        'id="month-ticks"',
+        'id="monthly-ndvi"',
+        'id="detail-month-ndvi"',
+        'id="detail-month-rain"',
+        'id="detail-month-gdd"',
+        'id="month-scope"',
+        "Full season (Mar–Nov)",
+        "connectgaps: false",
+        "No clear Sentinel-2 scene",
+        "canopy",
+        "cloud-free",
+    ):
+        assert marker in document
     assert "file://" not in json.dumps(payload)
 
 

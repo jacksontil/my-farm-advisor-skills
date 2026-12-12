@@ -37,6 +37,15 @@ _TEMPLATE = """<!DOCTYPE html>
   header p { margin: 0; color: var(--muted); font-size: 14px; }
   .controls { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .controls label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  input[type="range"] { width: 300px; accent-color: var(--green); }
+  .month-wrap { display: flex; flex-direction: column; gap: 2px; }
+  .month-ticks { position: relative; width: 300px; height: 15px; font-size: 10.5px; color: var(--muted); }
+  .month-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .month-ticks span.active { color: var(--ink); font-weight: 650; }
+  button.play { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid var(--line);
+                border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
+  button.play:hover { background: #F4F8F4; }
+  .detail-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   select { font-size: 15px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   main { max-width: 1280px; margin: 0 auto; padding: 22px 28px 60px; }
   section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
@@ -95,7 +104,7 @@ _TEMPLATE = """<!DOCTYPE html>
   [hidden] { display: none !important; }
   @media (max-width: 1000px) {
     .kpis { grid-template-columns: repeat(2, 1fr); }
-    .grid-2, .detail-grid { grid-template-columns: 1fr; }
+    .grid-2, .detail-grid, .detail-months { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -110,6 +119,17 @@ _TEMPLATE = """<!DOCTYPE html>
     <select id="field"></select>
     <span class="muted" id="year-note"></span>
   </div>
+  <div class="controls" style="margin-top:10px">
+    <label for="month">Month</label>
+    <div class="month-wrap">
+      <input id="month" type="range" min="0" max="9" step="1" value="0"
+             aria-label="Month slider, Season through November">
+      <div class="month-ticks" id="month-ticks"></div>
+    </div>
+    <button class="play" id="month-play" type="button">▶ Play</button>
+    <span class="muted" id="month-label">Full season (Mar–Nov)</span>
+    <span class="muted" id="month-scope"></span>
+  </div>
 </header>
 <main>
   <section>
@@ -123,7 +143,7 @@ _TEMPLATE = """<!DOCTYPE html>
   </section>
 
   <section>
-    <h2>Field map <small>Colour = soil health score; click a field for its detail</small></h2>
+    <h2>Field map <small id="map-note">Colour = soil health score; click a field for its detail</small></h2>
     <div id="map" class="chart"></div>
   </section>
 
@@ -160,6 +180,14 @@ _TEMPLATE = """<!DOCTYPE html>
     <div class="chips" id="detail-chips"></div>
     <p class="note-text" id="detail-events"></p>
 
+    <h3 class="panel-title">Monthly NDVI, rain, and GDD <small class="muted">this field; the selected month is shaded</small></h3>
+    <div class="detail-months">
+      <div id="detail-month-ndvi" class="chart"></div>
+      <div id="detail-month-rain" class="chart"></div>
+      <div id="detail-month-gdd" class="chart"></div>
+    </div>
+    <p class="note-text" id="detail-month-note"></p>
+
     <h3 class="panel-title">Soil components vs the farm average</h3>
     <table id="detail-soil"></table>
   </section>
@@ -178,6 +206,12 @@ _TEMPLATE = """<!DOCTYPE html>
   <section>
     <h2>Weather <small>Season vs multi-year mean, with monthly anomalies</small></h2>
     <div id="weather" class="chart"></div>
+  </section>
+
+  <section>
+    <h2>Monthly NDVI by field <small>Mar-Nov monthly mean; a gap means no cloud-free pass that month</small></h2>
+    <div id="monthly-ndvi" class="chart"></div>
+    <p class="note-text" id="monthly-note"></p>
   </section>
 
   <section>
@@ -207,7 +241,10 @@ _TEMPLATE = """<!DOCTYPE html>
 const PAYLOAD = __PAYLOAD__;
 const YEARS = PAYLOAD.meta.years.map(String);
 const FIELD_IDS = (PAYLOAD.years[YEARS[YEARS.length - 1]].field_summary || []).map(row => row.field_id);
-const STATE = {year: null, field: null};
+const STATE = {year: null, field: null, month: null};
+const MONTHS = [3, 4, 5, 6, 7, 8, 9, 10, 11];
+const MONTH_LABELS = PAYLOAD.meta.month_labels || {};
+const PLAY_MS = 1200;
 const DRIVERS = {ndvi: "NDVI", soil: "Soil", none: "None", weather: "Weather"};
 const FLAGS = {ponding: "Ponding watch", monitor: "Monitor"};
 const GREEN = "#2E7D32", BLUE = "#0072B2", RED = "#D55E00", ORANGE = "#E69F00", CYAN = "#56B4E9";
@@ -242,6 +279,43 @@ function seasonRange() {
   return [start, addDays(start, 274)];
 }
 
+/* ------------------------------------------------------------- month state */
+
+function monthData() {
+  if (!STATE.month) return null;
+  return (block().months || {})[String(STATE.month)] || null;
+}
+function monthText() {
+  if (!STATE.month) return "Full season (Mar–Nov)";
+  const rec = monthData();
+  const label = MONTH_LABELS[STATE.month] || String(STATE.month);
+  return rec ? `As of ${label} ${Number(rec.as_of.slice(8, 10))}` : label;
+}
+function shortDate(iso) {
+  const parts = iso.split("-").map(Number);
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]))
+    .toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"});
+}
+
+/* NDVI ramp: red-yellow-green, the same "red is worse" language as the soil
+   score, binned so a colour names a range rather than pretending a decimal read
+   off a screen. Grey is reserved for "no scene". */
+const NDVI_CLASSES = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+const NDVI_COLORS = ["#A50026", "#D73027", "#F46D43", "#FDAE61", "#FFFFBF",
+                     "#D9EF8B", "#A6D96A", "#66BD63", "#1A9850"];
+const NDVI_SCALE = [[0, NDVI_COLORS[0]], [0.125, NDVI_COLORS[1]], [0.25, NDVI_COLORS[2]],
+                    [0.375, NDVI_COLORS[3]], [0.5, NDVI_COLORS[4]], [0.625, NDVI_COLORS[5]],
+                    [0.75, NDVI_COLORS[6]], [0.875, NDVI_COLORS[7]], [1, NDVI_COLORS[8]]];
+const NDVI_TICKS = [0.1, 0.3, 0.5, 0.7, 0.9];
+function ndviColor(value) {
+  if (value === null || value === undefined) return "#BDBDBD";
+  let index = 0;
+  for (let step = 0; step < NDVI_CLASSES.length; step += 1) {
+    if (value >= NDVI_CLASSES[step]) index = step + 1;
+  }
+  return NDVI_COLORS[index];
+}
+
 function plot(divId, traces, layout) {
   const el = document.getElementById(divId);
   // Emptying innerHTML destroys the SVG but leaves Plotly's cached
@@ -263,15 +337,35 @@ function clearPlot(divId, message) {
   el.innerHTML = message ? `<p class="empty">${esc(message)}</p>` : "";
 }
 
-function renderKpis(data) {
+function renderKpis(data, rec) {
   const k = data.kpis;
-  const cards = [
-    ["Fields", fmt(k.field_count), `${fmt(k.acres, 0)} ac total`],
-    ["Avg peak NDVI", k.avg_ndvi === null ? "n/a" : fmt(k.avg_ndvi, 2), `${k.ndvi_n} of ${k.field_count} fields`],
-    ["Avg rainfall", `${fmt(k.avg_rain_mm, 0)} mm`, `Mar-Nov, ${signed(k.rain_anomaly_mm, 0)} mm vs mean`],
-    ["Avg soil score", k.avg_soil === null ? "n/a" : `${fmt(k.avg_soil, 0)}/100`, `${k.soil_n} of ${k.field_count} fields`],
-    ["GDD", fmt(k.gdd_total, 0), `${signed(k.gdd_anomaly, 0)} vs mean`],
-  ];
+  let cards;
+  if (rec) {
+    const w = rec.weather;
+    const d = rec.delta;
+    const label = rec.label;
+    const base = PAYLOAD.meta.month_baseline || {};
+    const baseYears = ((base[String(rec.month)] || {}).years || []).length;
+    const meanText = baseYears ? `${baseYears}-yr mean at ${label} end` : "multi-year mean";
+    cards = [
+      ["Fields", fmt(k.field_count), `${fmt(k.acres, 0)} ac total`],
+      [`Avg NDVI ${label}`, rec.avg_ndvi === null ? "no scenes" : fmt(rec.avg_ndvi, 2),
+       `${rec.ndvi_n} of ${k.field_count} fields with a clear scene`
+       + (rec.avg_ndvi !== null && rec.avg_ndvi < 0.3 ? " · bare soil, not canopy" : "")],
+      ["Rain to date", `${fmt(w.rain_mm, 0)} mm`,
+       `${signed(d.rain_mm, 0)} mm vs ${meanText}`],
+      ["GDD to date", fmt(w.gdd, 0), `${signed(d.gdd, 0)} vs ${meanText}`],
+      ["Hot days to date", fmt(w.hot_days), `${signed(d.hot_days, 1)} days vs ${meanText}`],
+    ];
+  } else {
+    cards = [
+      ["Fields", fmt(k.field_count), `${fmt(k.acres, 0)} ac total`],
+      ["Avg peak NDVI", k.avg_ndvi === null ? "n/a" : fmt(k.avg_ndvi, 2), `${k.ndvi_n} of ${k.field_count} fields`],
+      ["Avg rainfall", `${fmt(k.avg_rain_mm, 0)} mm`, `Mar-Nov, ${signed(k.rain_anomaly_mm, 0)} mm vs mean`],
+      ["Avg soil score", k.avg_soil === null ? "n/a" : `${fmt(k.avg_soil, 0)}/100`, `${k.soil_n} of ${k.field_count} fields`],
+      ["GDD", fmt(k.gdd_total, 0), `${signed(k.gdd_anomaly, 0)} vs mean`],
+    ];
+  }
   document.getElementById("kpis").innerHTML = cards.map(([label, value, note]) => `
     <div class="kpi"><div class="label">${esc(label)}</div>
     <div class="value">${esc(value)}</div><div class="note">${esc(note)}</div></div>`).join("");
@@ -313,12 +407,12 @@ function renderSoil(data) {
   note.style.display = data.soil_note ? "" : "none";
 }
 
-function renderRisk(data) {
-  document.getElementById("risk-note").textContent = data.risk_note || "";
+function renderRiskRows(rows, note) {
+  document.getElementById("risk-note").textContent = note || "";
   const head = `<thead><tr>
     <th>#</th><th>Field</th><th>Crop</th><th>Risk</th><th>Driver</th><th>Why</th><th>Suggested action</th>
   </tr></thead>`;
-  const rows = data.risk_table.map((row, index) => {
+  const body = rows.map((row, index) => {
     const crop = row.crop && typeof row.crop === "object" ? row.crop.name : row.crop;
     const flags = (row.flags || []).map(flag =>
       ` <span class="pill ${esc(flag)}">${esc(FLAGS[flag] || flag)}</span>`).join("");
@@ -332,7 +426,11 @@ function renderRisk(data) {
     <td>${esc(row.action)}</td>
   </tr>`;
   }).join("");
-  document.getElementById("risk-table").innerHTML = head + `<tbody>${rows || '<tr><td colspan="7" class="muted">No field has both a growth and soil signal this year.</td></tr>'}</tbody>`;
+  document.getElementById("risk-table").innerHTML = head + `<tbody>${body || '<tr><td colspan="7" class="muted">No field has both a growth and soil signal this year.</td></tr>'}</tbody>`;
+}
+
+function renderRisk(data) {
+  renderRiskRows(data.risk_table, data.risk_note);
 }
 
 function renderGaps(data) {
@@ -354,13 +452,20 @@ function detailRecord(fieldId) {
   return (block().field_detail || {})[fieldId] || {ndvi: null, crop_history: [], weather: null};
 }
 
+function viewRiskRows() {
+  const rec = monthData();
+  if (rec) return rec.risk_table || [];
+  return block().risk_table || [];
+}
+
 function renderDetailHeader(fieldId) {
   const data = block();
   const summary = (data.field_summary || []).find(row => row.field_id === fieldId) || {};
-  const risk = (data.risk_table || []).find(row => row.field_id === fieldId) || {};
+  const risk = viewRiskRows().find(row => row.field_id === fieldId) || {};
   const crop = summary.crop || "unknown";
+  const asOf = STATE.month ? ` · ${monthText()}` : "";
 
-  document.getElementById("detail-title").textContent = `${fieldId} · ${data.year}`;
+  document.getElementById("detail-title").textContent = `${fieldId} · ${data.year}${asOf}`;
   document.getElementById("detail-who").innerHTML =
     `${esc(fieldId)}<small>${fmt(summary.acres, 0)} ac &middot; ${esc(crop)}</small>`;
 
@@ -383,7 +488,7 @@ function renderDetailHeader(fieldId) {
   const reason = document.getElementById("detail-reason");
   reason.innerHTML = risk.reason
     ? `<b>Why:</b> ${esc(risk.reason)}`
-    : "<b>Why:</b> no NDVI or soil signal this year, so the field is not ranked.";
+    : `<b>Why:</b> no NDVI or soil signal ${STATE.month ? "at this point in the season" : "this year"}, so the field is not ranked.`;
   const action = document.getElementById("detail-action");
   action.innerHTML = risk.action
     ? `<b>Suggested action:</b> ${esc(risk.action)}`
@@ -558,6 +663,81 @@ function renderDetailWeather(fieldId) {
     : "No threshold events passed this season: no 25 mm day, no 2-day heat spell, no 14-day dry spell, no frost.";
 }
 
+function renderDetailMonthly(fieldId) {
+  const record = detailRecord(fieldId);
+  const labels = MONTHS.map(month => MONTH_LABELS[month] || String(month));
+  const note = document.getElementById("detail-month-note");
+  const ndviRecord = record.ndvi || {};
+  const monthly = ndviRecord.monthly || {};
+  const ndviValues = MONTHS.map(month => {
+    const item = monthly[String(month)];
+    return item ? item.value : null;
+  });
+  const sceneCounts = MONTHS.map(month => {
+    const item = monthly[String(month)];
+    return item ? item.n : 0;
+  });
+  const weather = record.weather;
+
+  if (ndviValues.every(value => value === null)) {
+    clearPlot("detail-month-ndvi", `No clear scene in any month of ${STATE.year}.`);
+  } else {
+    plot("detail-month-ndvi", [{
+      x: labels, y: ndviValues, mode: "lines+markers", connectgaps: false,
+      line: {color: GREEN, width: 2}, marker: {size: 7, color: GREEN},
+      customdata: sceneCounts,
+      hovertemplate: "%{x}: %{y:.2f} (%{customdata} clear)<extra></extra>",
+    }], {
+      height: 170, margin: {l: 45, r: 10, t: 24, b: 30},
+      plot_bgcolor: "white", showlegend: false,
+      title: {text: "NDVI", x: 0, xanchor: "left", font: {size: 12}},
+      xaxis: {gridcolor: "#eeeeee"},
+      yaxis: {range: [0, 1], gridcolor: "#e6e6e6"},
+    });
+  }
+
+  if (!weather) {
+    clearPlot("detail-month-rain", `No daily weather rows for ${fieldId} in ${STATE.year}.`);
+    clearPlot("detail-month-gdd", "");
+    note.textContent = "";
+    return;
+  }
+
+  const rain = MONTHS.map(month => (weather.monthly_rain || {})[month] ?? null);
+  const gdd = MONTHS.map(month => (weather.monthly_gdd_cum || {})[month] ?? null);
+
+  plot("detail-month-rain", [{
+    x: labels, y: rain, type: "bar",
+    marker: {color: BLUE},
+    hovertemplate: "%{x}: %{y:.1f} mm<extra></extra>",
+  }], {
+    height: 170, margin: {l: 45, r: 10, t: 24, b: 30},
+    plot_bgcolor: "white", bargap: 0.25,
+    title: {text: "Rain (mm)", x: 0, xanchor: "left", font: {size: 12}},
+    xaxis: {gridcolor: "#eeeeee"},
+    yaxis: {gridcolor: "#e6e6e6", rangemode: "tozero"},
+  });
+
+  plot("detail-month-gdd", [{
+    x: labels, y: gdd, mode: "lines+markers",
+    line: {color: ORANGE, width: 2.2}, marker: {size: 6.5, color: ORANGE},
+    hovertemplate: "%{x}: %{y:,.0f} GDD<extra></extra>",
+  }], {
+    height: 170, margin: {l: 52, r: 10, t: 24, b: 30},
+    plot_bgcolor: "white", showlegend: false,
+    title: {text: "GDD (cumulative)", x: 0, xanchor: "left", font: {size: 12}},
+    xaxis: {gridcolor: "#eeeeee"},
+    yaxis: {gridcolor: "#e6e6e6", rangemode: "tozero"},
+  });
+
+  const missing = MONTHS.filter((month, index) => sceneCounts[index] === 0)
+    .map(month => MONTH_LABELS[month]);
+  note.textContent =
+    "Monthly mean of the field's own clear Sentinel-2 scenes"
+    + (missing.length ? `; no cloud-free pass in ${missing.join(", ")}` : "")
+    + ". Rain is the monthly total; GDD is cumulative from January 1, so the March value matches the season storyline.";
+}
+
 function renderDetailSoil(fieldId) {
   const data = block();
   const row = (data.soil_table || []).find(item => item.field_id === fieldId);
@@ -633,8 +813,10 @@ function renderDetail() {
   renderDetailNdvi(fieldId);
   renderDetailCrop(fieldId);
   renderDetailWeather(fieldId);
+  renderDetailMonthly(fieldId);
   renderDetailSoil(fieldId);
   renderDetailMap(fieldId);
+  applyBands();
 }
 
 /* ------------------------------------------------------------- selection */
@@ -679,6 +861,17 @@ function applyHighlight() {
     Plotly.restyle("scatter", {"marker.line.color": ["#1B5E20"]}, [0]);
   }
 
+  const monthlyEl = document.getElementById("monthly-ndvi");
+  if (monthlyEl && monthlyEl.data && monthlyEl.data.length) {
+    const traceIds = monthlyEl.data.map(trace => (trace.ids && trace.ids.length) ? trace.ids[0] : null);
+    Plotly.restyle("monthly-ndvi", {
+      opacity: traceIds.map(id => (!fieldId ? 0.55 : (id === fieldId ? 0.95 : 0.18))),
+    });
+    Plotly.restyle("monthly-ndvi", {
+      "line.width": traceIds.map(id => (fieldId && id === fieldId ? 3 : 1.5)),
+    });
+  }
+
   document.querySelectorAll("#soil-table tbody tr[data-field], #risk-table tbody tr[data-field]")
     .forEach(row => row.classList.toggle("selected", !!fieldId && row.dataset.field === fieldId));
 }
@@ -715,6 +908,171 @@ function setYear(year, options) {
   }
 }
 
+/* ------------------------------------------------------------------ month */
+
+let MAP_BASE = null;
+let playTimer = null;
+
+/* The farm map is drawn once per year from soil colours. A month view only
+   changes the fill colour and the hover text of those same polygons, so the
+   geometry, the satellite mosaic, and the click targets stay put. Capturing the
+   delivered styles lets "Season" put the original page back exactly. */
+function captureMapBase(data) {
+  const traces = data.figures.map.data;
+  const ids = traces.map(trace => (trace.ids && trace.ids.length) ? trace.ids[0] : null);
+  const colorbarIndex = traces.findIndex(trace => trace.marker && trace.marker.showscale);
+  const bar = colorbarIndex >= 0 ? traces[colorbarIndex].marker : null;
+  MAP_BASE = {
+    ids: ids.slice(),
+    hover: traces.map(trace => trace.hovertemplate || ""),
+    fill: traces.map(trace => trace.fillcolor || "#BDBDBD"),
+    colorbarIndex: colorbarIndex,
+    colorbar: bar ? {
+      cmin: bar.cmin,
+      cmax: bar.cmax,
+      title: (bar.colorbar && bar.colorbar.title && bar.colorbar.title.text) || "Soil score",
+      colorscale: JSON.parse(JSON.stringify(bar.colorscale || [])),
+      tickvals: JSON.parse(JSON.stringify((bar.colorbar && bar.colorbar.tickvals) || [])),
+    } : null,
+  };
+}
+
+function monthlyHover(fieldId, rec) {
+  const summary = ((block().field_summary || []).find(row => row.field_id === fieldId)) || {};
+  const item = (rec.ndvi || {})[fieldId];
+  const score = summary.soil_score === null || summary.soil_score === undefined
+    ? "Soil score: n/a"
+    : `Soil score: ${fmt(summary.soil_score, 0)} (${summary.soil_band})`;
+  const scene = item
+    ? `${rec.label} NDVI ${fmt(item.value, 2)} · ${item.n} clear scene${item.n === 1 ? "" : "s"}: `
+      + item.dates.map(shortDate).join(", ")
+    : `No clear Sentinel-2 scene in ${rec.label}`;
+  return `<b>${esc(fieldId)}</b> ${fmt(summary.acres, 0)} ac · ${esc(summary.crop || "unknown")}<br>`
+    + `${esc(scene)}<br>${esc(score)}<extra></extra>`;
+}
+
+function paintMap(rec) {
+  const el = document.getElementById("map");
+  if (!el || !el.data || !MAP_BASE) return;
+  if (!rec) {
+    Plotly.restyle("map", {fillcolor: MAP_BASE.fill, hovertemplate: MAP_BASE.hover});
+    if (MAP_BASE.colorbarIndex >= 0 && MAP_BASE.colorbar) {
+      Plotly.restyle("map", {
+        "marker.cmin": [MAP_BASE.colorbar.cmin],
+        "marker.cmax": [MAP_BASE.colorbar.cmax],
+        "marker.colorbar.title.text": [MAP_BASE.colorbar.title],
+        "marker.colorscale": [MAP_BASE.colorbar.colorscale],
+        "marker.colorbar.tickvals": [MAP_BASE.colorbar.tickvals],
+      }, [MAP_BASE.colorbarIndex]);
+    }
+    return;
+  }
+  const fill = MAP_BASE.ids.map((id, index) => {
+    if (!id) return MAP_BASE.fill[index];
+    const item = (rec.ndvi || {})[id];
+    return ndviColor(item ? item.value : null);
+  });
+  const hover = MAP_BASE.ids.map((id, index) => (id ? monthlyHover(id, rec) : MAP_BASE.hover[index]));
+  Plotly.restyle("map", {fillcolor: fill, hovertemplate: hover});
+  if (MAP_BASE.colorbarIndex >= 0) {
+    Plotly.restyle("map", {
+      "marker.cmin": [0.1],
+      "marker.cmax": [0.9],
+      "marker.colorbar.title.text": ["Monthly NDVI"],
+      "marker.colorscale": [NDVI_SCALE],
+      "marker.colorbar.tickvals": [NDVI_TICKS],
+    }, [MAP_BASE.colorbarIndex]);
+  }
+}
+
+function bandForMonths(rec) {
+  if (!rec) return [];
+  const index = MONTHS.indexOf(rec.month);
+  if (index < 0) return [];
+  // Nine evenly spaced categories: one ninth of the plot area is exactly one
+  // month. The weather and NDVI charts both use month categories, so a
+  // paper-referenced band lands on the right month without an axis lookup.
+  const x0 = index / MONTHS.length;
+  const x1 = (index + 1) / MONTHS.length;
+  return [
+    {type: "rect", xref: "paper", yref: "paper", x0: x0, x1: x1, y0: 0, y1: 1,
+     fillcolor: "rgba(255,212,0,0.20)", line: {width: 0}, layer: "below"},
+    {type: "line", xref: "paper", yref: "paper", x0: x1, x1: x1, y0: 0, y1: 1,
+     line: {color: "#F0A400", width: 1.2, dash: "dot"}},
+  ];
+}
+
+function relayoutShapes(divId, shapes) {
+  const el = document.getElementById(divId);
+  if (!el || !el.data) return;
+  Plotly.relayout(divId, {shapes: shapes});
+}
+
+function applyBands() {
+  const shapes = bandForMonths(monthData());
+  ["weather", "monthly-ndvi", "detail-month-ndvi", "detail-month-rain", "detail-month-gdd"]
+    .forEach(divId => relayoutShapes(divId, shapes));
+}
+
+function updateMonthTicks() {
+  const active = STATE.month ? STATE.month - 2 : 0;
+  document.querySelectorAll("#month-ticks span").forEach(span => {
+    span.classList.toggle("active", Number(span.dataset.index) === active);
+  });
+}
+
+function applyMonth() {
+  const data = block();
+  if (!data) return;
+  const rec = monthData();
+  renderKpis(data, rec);
+  renderRiskRows(rec ? rec.risk_table : data.risk_table, rec ? rec.risk_note : data.risk_note);
+  paintMap(rec);
+  applyBands();
+
+  document.getElementById("month-label").textContent = monthText();
+  document.getElementById("month-scope").textContent = rec
+    ? `As of ${shortDate(rec.as_of)}: map, key numbers, fields to watch, and the shaded month.`
+      + " Findings, the peak-NDVI ranking, and the soil-vs-NDVI scatter stay full-season."
+    : "";
+  document.getElementById("map-note").textContent = rec
+    ? `Colour = ${rec.label} NDVI (month mean); grey = no clear scene that month; soil score in the tooltip`
+      + (rec.avg_ndvi !== null && rec.avg_ndvi < 0.3 ? "; early-season values are mostly bare soil" : "")
+    : "Colour = soil health score; click a field for its detail";
+  updateMonthTicks();
+  if (STATE.field) renderDetailHeader(STATE.field);
+  applyHighlight();
+}
+
+function setMonth(month) {
+  STATE.month = month ? Number(month) : null;
+  const slider = document.getElementById("month");
+  const value = STATE.month ? STATE.month - 2 : 0;
+  if (slider.value !== String(value)) slider.value = String(value);
+  applyMonth();
+}
+
+function updatePlayLabel() {
+  document.getElementById("month-play").textContent = playTimer ? "❚❚ Pause" : "▶ Play";
+}
+
+function stopPlay() {
+  if (!playTimer) return;
+  clearInterval(playTimer);
+  playTimer = null;
+  updatePlayLabel();
+}
+
+function togglePlay() {
+  if (playTimer) { stopPlay(); return; }
+  if (!STATE.month || STATE.month >= 11) setMonth(3);
+  playTimer = setInterval(() => {
+    if (!STATE.month || STATE.month >= 11) { stopPlay(); return; }
+    setMonth(STATE.month + 1);
+  }, PLAY_MS);
+  updatePlayLabel();
+}
+
 /* ------------------------------------------------------------------ page */
 
 function render(year) {
@@ -729,7 +1087,14 @@ function render(year) {
   Plotly.react("ndvi", data.figures.ndvi.data, data.figures.ndvi.layout, opts);
   Plotly.react("scatter", data.figures.scatter.data, data.figures.scatter.layout, opts);
   Plotly.react("weather", data.figures.weather.data, data.figures.weather.layout, opts);
-  renderKpis(data);
+  if (data.figures.monthly_ndvi) {
+    Plotly.react("monthly-ndvi", data.figures.monthly_ndvi.data,
+                 data.figures.monthly_ndvi.layout, opts);
+  } else {
+    clearPlot("monthly-ndvi", "No monthly NDVI is available for this year.");
+  }
+  captureMapBase(data);
+  renderKpis(data, null);
   renderFindings(data);
   renderSoil(data);
   renderRisk(data);
@@ -737,6 +1102,7 @@ function render(year) {
   document.getElementById("year-note").textContent =
     `${data.kpis.field_count} fields · ${fmt(data.kpis.acres, 0)} ac`;
   setField(STATE.field, {scroll: false});
+  applyMonth();
 }
 
 (function init() {
@@ -754,7 +1120,34 @@ function render(year) {
     + FIELD_IDS.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join("");
   fieldSelect.addEventListener("change", event => setField(event.target.value, {scroll: true}));
 
-  ["map", "ndvi", "scatter"].forEach(divId => {
+  document.getElementById("month-ticks").innerHTML =
+    ["Season"].concat(MONTHS.map(month => MONTH_LABELS[month] || String(month)))
+      .map((label, index) => {
+        // Labels are pinned to the slider's ten thumb positions (the track is
+        // inset by the thumb radius at each end), so the active month sits under
+        // the handle instead of drifting a few pixels off.
+        const left = `calc(8px + (100% - 16px) * ${index} / 9)`;
+        return `<span data-index="${index}" style="left: ${left}">${esc(label)}</span>`;
+      }).join("");
+  document.getElementById("month").addEventListener("input", event => {
+    stopPlay();
+    const value = Number(event.target.value);
+    setMonth(value === 0 ? null : value + 2);
+  });
+  document.getElementById("month-play").addEventListener("click", togglePlay);
+  document.getElementById("month-ticks").addEventListener("click", event => {
+    const span = event.target.closest("span[data-index]");
+    if (!span) return;
+    stopPlay();
+    const index = Number(span.dataset.index);
+    setMonth(index === 0 ? null : index + 2);
+  });
+  document.getElementById("monthly-note").textContent =
+    "Monthly mean of each field's clear Sentinel-2 scenes, March to November. A blank month had no " +
+    "cloud-free pass over that field, so the line breaks: that is missing evidence, not zero growth. " +
+    "NDVI also depends on when the pass fell, so one late pass can read low for that month.";
+
+  ["map", "ndvi", "scatter", "monthly-ndvi"].forEach(divId => {
     document.getElementById(divId).addEventListener("plotly_click", event => {
       const point = event.points && event.points[0];
       if (!point || !point.id) return;
@@ -783,7 +1176,11 @@ function render(year) {
     "Risk ranks NDVI shortfall against each field's own multi-year mean and soil score; weather " +
     "is not scored because fields share it. These are rain-fed fields. " +
     "Field detail curves interpolate the field's other years onto a 7-day grid and clamp outside each " +
-    "year's scene span. The satellite basemaps are Esri World Imagery mosaics embedded at build time; " +
+    "year's scene span. The month slider shows the season as of each month end: map NDVI is that " +
+    "month's own clear scenes (grey = none), fields to watch use only scenes and weather through " +
+    "that date, and rain, GDD, and hot days are cumulative to date. NDVI depends on cloud-free " +
+    "satellite passes, so a month can be missing or represented by a single late pass. " +
+    "The satellite basemaps are Esri World Imagery mosaics embedded at build time; " +
     "this page needs no network access.";
   render(yearSelect.value);
 })();

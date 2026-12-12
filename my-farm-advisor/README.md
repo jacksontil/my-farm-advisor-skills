@@ -360,12 +360,16 @@ the report copies only the figures and curated tables beside the HTML.
 
 One self-contained HTML page per grower: every field, one crop year at a time,
 with year and field switchers, a field map over embedded imagery, soil health,
-risk ranking, weather panels, and generated findings. Selecting a field — from
-the dropdown, the map, a chart, or a table — opens its drill-down: season NDVI
-against its own multi-year mean, a field-level satellite zoom, crop history,
-the season weather storyline, and soil components against the farm average. The
-page needs no network — the basemap mosaics are embedded at build time. Full
-contract in [`eda/eda-grower-dashboard/GUIDE.md`](eda/eda-grower-dashboard/GUIDE.md).
+risk ranking, weather panels, and generated findings. A month slider runs from
+the full season through Mar–Nov and re-reads the page as of each month end —
+month NDVI on the map, rain/GDD/hot days to date, and an as-of risk ranking that
+uses only scenes through that date. Selecting a field — from the dropdown, the
+map, a chart, the monthly lines, or a table — opens its drill-down: season NDVI
+against its own multi-year mean, a field-level satellite zoom, crop history, the
+season weather storyline, its own monthly NDVI/rain/GDD, and soil components
+against the farm average. The page needs no network — the basemap mosaics are
+embedded at build time. Full contract in
+[`eda/eda-grower-dashboard/GUIDE.md`](eda/eda-grower-dashboard/GUIDE.md).
 
 ```bash
 export DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime

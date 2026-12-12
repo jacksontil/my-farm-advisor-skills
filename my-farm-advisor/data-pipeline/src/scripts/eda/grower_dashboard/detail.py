@@ -20,6 +20,7 @@ from __future__ import annotations
 import statistics
 
 from scripts.eda.field_season_storyline import events as storyline_events
+from scripts.eda.field_season_storyline import weather as storyline_weather
 from scripts.eda.field_season_storyline.weather import (
     GDD_BASE_C,
     GDD_CAP_C,
@@ -29,6 +30,7 @@ from scripts.eda.field_season_storyline.weather import (
     window_metrics,
 )
 
+from scripts.eda.grower_dashboard import monthly
 from scripts.eda.grower_dashboard.curves import (
     average_curves,
     grid_offsets,
@@ -80,11 +82,38 @@ def _weather_detail(frame, year: int) -> dict | None:
         )
     ]
 
+    # Monthly aggregates power the drill-down's month strip. They are built from
+    # the same rows the daily arrays use, so the bars and the line cannot
+    # disagree about what fell in July.
+    daily = season.assign(
+        month=[day.month for day in season["date"]],
+        rain=season["PRECTOTCORR"].fillna(0.0),
+        gdd=storyline_weather.daily_gdd(season["T2M_MAX"], season["T2M_MIN"]),
+    )
+    monthly_rain = {
+        str(month): round(float(value), 1)
+        for month, value in daily.groupby("month")["rain"].sum().items()
+    }
+    monthly_gdd = {
+        str(month): round(float(value), 1)
+        for month, value in daily.groupby("month")["gdd"].sum().items()
+    }
+    monthly_gdd_cum = {
+        str(month): round(float(value), 0)
+        for month, value in window.assign(month=window["date"].dt.month)
+        .groupby("month")["gdd_cum"]
+        .last()
+        .items()
+    }
+
     return {
         "precip": [round(float(value), 1) for value in season["PRECTOTCORR"].fillna(0.0)],
         "tmax": [round(float(value), 1) for value in season["T2M_MAX"]],
         "tmin": [round(float(value), 1) for value in season["T2M_MIN"]],
         "gdd_cum": [round(float(value), 0) for value in window["gdd_cum"]],
+        "monthly_rain": monthly_rain,
+        "monthly_gdd": monthly_gdd,
+        "monthly_gdd_cum": monthly_gdd_cum,
         "metrics": {
             "precip_mm": round(metrics["precip_mm"], 0),
             "gdd": round(metrics["gdd"], 0),
@@ -172,6 +201,12 @@ def build_field_detail(
                 "peak": peak.get("value") if peak else None,
                 "peak_date": peak.get("date") if peak else None,
                 "scene_count": len(scenes),
+                # Month means, with a real null where no cloud-free pass fell in
+                # that month: the strip has to show the gap, not fill it.
+                "monthly": {
+                    str(month): monthly.month_ndvi((peak or {}).get("series") or [], month)
+                    for month in monthly.MONTHS
+                },
             },
             "crop_history": crop_history,
             "weather": _weather_detail(frame, year) if frame is not None else None,

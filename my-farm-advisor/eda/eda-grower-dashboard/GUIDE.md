@@ -23,24 +23,28 @@ Sections, in page order:
 1. generated findings;
 2. KPI row: field count, acres, mean peak NDVI, mean Mar-Nov rainfall, mean
    soil score (each average shows its n);
-3. field map on Esri satellite imagery, coloured by soil score;
+3. field map on Esri satellite imagery, coloured by soil score (or by the
+   selected month's NDVI);
 4. field drill-down: hidden until a field is selected, then the field header,
    its season NDVI curve against its own multi-year mean, a field zoom, the
-   crop history, the season weather storyline, and soil components against the
-   farm average;
+   crop history, the season weather storyline, monthly NDVI/rain/GDD, and soil
+   components against the farm average;
 5. fields ranked by peak-season NDVI;
 6. soil score vs peak NDVI with Pearson r;
 7. monthly rainfall, rainfall anomaly, and cumulative GDD against the
    multi-year mean;
-8. soil health components table;
-9. fields to watch: risk rank, one-line reason, suggested action;
-10. data gaps: fields excluded from the analysis panels.
+8. monthly NDVI by field, with gaps left visible;
+9. soil health components table;
+10. fields to watch: risk rank, one-line reason, suggested action;
+11. data gaps: fields excluded from the analysis panels.
 
-Two dropdowns drive the page: crop year (2021-2025) and field (`All fields` is
-the farm view). Clicking a map polygon, an NDVI bar, a scatter point, or a row
-in either table selects the field too, and the selection is highlighted across
-every panel. All years, Plotly.js, and the satellite basemaps are embedded, so
-the page needs no network access and no data files at view time.
+Two dropdowns and a month slider drive the page: crop year (2021-2025), field
+(`All fields` is the farm view), and month (`Season` plus Mar-Nov, with a Play
+button). Clicking a map polygon, an NDVI bar, a scatter point, a monthly-NDVI
+line, or a row in either table selects the field too, and the selection is
+highlighted across every panel. All years, Plotly.js, and the satellite basemaps
+are embedded, so the page needs no network access and no data files at view
+time.
 
 It is **not** a field-season storyline (see
 [`../eda-field-season-storyline/GUIDE.md`](../eda-field-season-storyline/GUIDE.md)),
@@ -180,6 +184,7 @@ and stays hidden while `All fields` is selected, so the farm view is unchanged.
 | Field zoom | The field alone on its own embedded satellite mosaic, with a north arrow |
 | Crop history | CDL crop and peak NDVI per year, 2021-2025 |
 | Season weather | Daily rain, Tmax/Tmin with 32 C and 0 C lines, cumulative GDD, metric chips, threshold events |
+| Monthly strip | The field's own monthly NDVI, rain, and cumulative GDD, with the selected month shaded |
 | Soil components | Organic matter, pH, drainage, AWC and the weighted score, each against the farm average |
 
 The NDVI curve interpolates each year onto a 7-day grid and clamps outside the
@@ -190,6 +195,38 @@ PNG agree on rain, GDD, and events.
 
 Clicking a crop-history row switches the crop year and keeps the field, which is
 the fast path for "how did this field do the year before?".
+
+## Month-by-month view
+
+A slider under the crop-year row runs from `Season` (the default, and the page
+you get with no month selected) through Mar-Nov, with a `Play` button that steps
+one month at a time. Moving it shows the season **as of the end of that month**:
+
+| Panel | Change in a month view |
+| --- | --- |
+| Key numbers | Rain, GDD, and hot days to date, each with the change vs the multi-year average at the same point in the season; average NDVI for that month only |
+| Field map | Fields coloured by that month's mean NDVI; grey means no cloud-free scene that month; the tooltip carries scene count, dates, and the soil score |
+| Fields to watch | Re-ranked using only scenes and weather through the month end |
+| Weather chart | The selected month is shaded |
+| Monthly NDVI by field | One line per field, gaps where a month had no pass |
+| Field drill-down | Its monthly NDVI, rain, and GDD strip is shaded on the selected month |
+
+Three rules keep the view honest:
+
+- **The map shows the month's own scenes.** A month with no clear pass is grey,
+  never carried forward and never interpolated.
+- **Fields to watch use a through-month maximum and a through-month baseline**:
+  the highest NDVI from March 1 to that date against the same figure in the
+  field's other years. Comparing a July number with a full-season mean would
+  make every field look short.
+- **Bare soil is not a canopy signal.** Scenes below 0.30 NDVI are soil,
+  residue, snow, or water. They stay on the map (the measurement is real) but are
+  withheld from the risk model, so a snow-covered March scene cannot rank a
+  field at maximum risk; those fields are ranked on soil alone and the note says
+  so.
+
+Findings, the peak-NDVI ranking, and the soil-vs-NDVI scatter stay full-season,
+and the header says so whenever a month is selected.
 
 ## Validation
 
@@ -204,8 +241,10 @@ Offline tests cover the soil score, weather aggregation and anomalies, the
 own-history risk ranking and ponding flag, findings and the no-irrigation rule,
 scatter zoom/labels, peak-NDVI selection, grower discovery, the drill-down
 curve interpolation and leave-one-out baseline, per-field detail records, the
-QA gate for a missing drill-down, and the rendered HTML. The CLI refuses to
-write output when a QA gate fails.
+month view (monthly means, through-month maxima, to-date weather, the canopy
+floor, as-of rankings), the QA gates for a missing drill-down and a missing
+month, and the rendered HTML. The CLI refuses to write output when a QA gate
+fails.
 
 ## Files
 
@@ -223,6 +262,11 @@ write output when a QA gate fails.
 - Peak NDVI is a sampled maximum (at most nine scenes per year), not a daily
   curve. The drill-down curve is an interpolation between those samples; the
   flat ends outside each year's scene span mean "no observation", not a plateau.
+- Month NDVI is a handful of clear passes per month, sometimes one. A single
+  late pass can read low for that month, and a month with no pass is grey — the
+  map is not a continuous field-health surface.
+- The month view's ranking is an as-of ranking: in March the only signal is
+  soil, and the note says so. It is not a forecast.
 - Risk separates fields; it is not an absolute severity score. Two fields on
   identical weather differ only through NDVI and soil.
 - The soil-NDVI correlation is tested on ten points; a weak `r` means "no clear

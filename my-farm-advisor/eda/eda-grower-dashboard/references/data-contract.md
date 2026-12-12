@@ -94,14 +94,21 @@ Critical (no output written):
 
 - grower or farm boundary not found;
 - no fields with geometry;
-- a year outside 2021-2025.
+- a year outside 2021-2025;
+- a year block missing a figure, the field count, findings, or a scored risk row;
+- a field with no drill-down record, or a record missing its NDVI, crop-history,
+  or weather section;
+- a year without all nine month records, a month whose NDVI map omits a field,
+  or a month without a risk list.
 
 Warnings (rendered and logged):
 
 - fewer fields with NDVI than fields total;
 - fewer fields with soil than fields total;
 - correlation n < 3;
-- a field-year with no peak-season scene (falls back to the whole season).
+- a field-year with no peak-season scene (falls back to the whole season);
+- a field-year with no daily weather rows (the month view and detail weather
+  fall back to a named gap).
 
 ## Coverage flags
 

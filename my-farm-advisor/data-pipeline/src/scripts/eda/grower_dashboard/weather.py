@@ -80,6 +80,19 @@ def season_metrics(weather: pd.DataFrame, year: int) -> dict:
             monthly.loc[month] = [0.0, 0.0]
     monthly = monthly.sort_index()
 
+    # Hot days are counted, not averaged: a month-by-month view has to be able
+    # to say "six hot days so far", so the daily flag is aggregated per month
+    # and accumulated in the same pass as GDD.
+    hot = (
+        frame.assign(month=frame["date"].dt.month, hot=(tmax >= HOT_DAY_C).astype(int))
+        .groupby("month")["hot"]
+        .sum()
+        .reindex(range(SEASON_START_MONTH, SEASON_END_MONTH + 1))
+        .fillna(0)
+        .astype(int)
+    )
+    hot_cum = hot.cumsum()
+
     cumulative = frame[["date", "gdd"]].copy()
     cumulative["gdd_cum"] = cumulative["gdd"].cumsum()
     month_end_cum = (
@@ -98,6 +111,8 @@ def season_metrics(weather: pd.DataFrame, year: int) -> dict:
         "monthly_rain": {int(m): round(float(v), 1) for m, v in monthly["rain_mm"].items()},
         "monthly_gdd": {int(m): round(float(v), 1) for m, v in monthly["gdd"].items()},
         "cumulative_gdd_by_month": {int(m): round(float(v), 1) for m, v in month_end_cum.items()},
+        "monthly_hot_days": {int(m): int(v) for m, v in hot.items()},
+        "cumulative_hot_days_by_month": {int(m): int(v) for m, v in hot_cum.items()},
         "hot_days": int((tmax >= HOT_DAY_C).sum()),
         "frost_days": int((tmin <= FROST_C).sum()),
         "heavy_rain_days": int((rain >= RAIN_HEAVY_MM).sum()),
