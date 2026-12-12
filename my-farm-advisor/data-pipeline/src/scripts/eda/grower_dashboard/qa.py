@@ -96,6 +96,36 @@ def check_payload(payload: dict) -> dict:
                 }
             )
 
+        detail = block.get("field_detail") or {}
+        fields = [row["field_id"] for row in block.get("field_summary", [])]
+        missing_detail = [field_id for field_id in fields if field_id not in detail]
+        incomplete = [
+            field_id
+            for field_id, record in detail.items()
+            if not all(section in record for section in ("ndvi", "crop_history", "weather"))
+        ]
+        checks.append(
+            {
+                "check": f"{key}: field detail",
+                "status": "pass" if not missing_detail and not incomplete else "fail",
+                "detail": (
+                    f"{len(detail)} field records"
+                    if not missing_detail and not incomplete
+                    else "missing "
+                    + ", ".join(missing_detail + incomplete)
+                ),
+            }
+        )
+        no_weather = [field_id for field_id, record in detail.items() if not record.get("weather")]
+        if no_weather:
+            warnings.append(
+                {
+                    "check": f"{key}: field detail weather",
+                    "status": "warn",
+                    "detail": f"no season rows for {', '.join(no_weather)}",
+                }
+            )
+
     failures = [item for item in checks if item["status"] == "fail"]
     return {
         "status": "pass" if not failures else "fail",

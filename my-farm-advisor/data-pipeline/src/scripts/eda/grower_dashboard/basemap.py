@@ -27,29 +27,40 @@ ATTRIBUTION = (
     "Imagery (c) Esri, Maxar, Earthstar Geographics, and the GIS User Community"
 )
 MAX_PIXELS = 1600
+FIELD_MAX_PIXELS = 760
+FIELD_QUALITY = 80
 
 
-def _zoom_for(bounds: tuple[float, float, float, float]) -> int:
-    """Largest zoom whose mosaic stays under MAX_PIXELS on the long side."""
+def _zoom_for(bounds: tuple[float, float, float, float], max_pixels: int = MAX_PIXELS) -> int:
+    """Largest zoom whose mosaic stays under ``max_pixels`` on the long side."""
 
     west, south, east, north = bounds
-    for zoom in (14, 13, 12, 11):
+    # A field-level view can afford a tighter zoom than a whole-farm view: the
+    # bounds are smaller, so the same pixel budget buys more ground detail.
+    for zoom in (16, 15, 14, 13, 12, 11):
         tiles_x = (east - west) * 2**zoom / 360.0 * 2
         tiles_y = (
             math.asinh(math.tan(math.radians(north)))
             - math.asinh(math.tan(math.radians(south)))
         ) * 2**zoom / (2 * math.pi) * 2
         pixels = max(tiles_x, tiles_y) * 256
-        if pixels <= MAX_PIXELS:
+        if pixels <= max_pixels:
             return zoom
     return 11
 
 
-def fetch_basemap(bounds: tuple[float, float, float, float]) -> dict | None:
-    """Return ``{"data_uri", "extent"}`` for the grower bounding box.
+def fetch_basemap(
+    bounds: tuple[float, float, float, float],
+    *,
+    max_pixels: int = MAX_PIXELS,
+    quality: int = 82,
+) -> dict | None:
+    """Return ``{"data_uri", "extent"}`` for the given bounding box.
 
     ``extent`` is in EPSG:3857, matching the projected polygon coordinates the
-    map figure uses.
+    map figures use. The defaults reproduce the whole-farm mosaic; the
+    drill-down asks for smaller tiles (``max_pixels``) so ten field views do not
+    outweigh the rest of the page.
     """
 
     try:
@@ -68,7 +79,7 @@ def fetch_basemap(bounds: tuple[float, float, float, float]) -> dict | None:
             south,
             east,
             north,
-            zoom=_zoom_for(bounds),
+            zoom=_zoom_for(bounds, max_pixels),
             source=ESRI_URL,
             ll=True,
         )
@@ -84,10 +95,10 @@ def fetch_basemap(bounds: tuple[float, float, float, float]) -> dict | None:
     else:
         rgb = Image.fromarray(array.astype("uint8")).convert("RGB")
     # Keep the payload small without visible loss on a 1280 px mosaic.
-    rgb.thumbnail((MAX_PIXELS, MAX_PIXELS), Image.LANCZOS)
+    rgb.thumbnail((max_pixels, max_pixels), Image.LANCZOS)
     buffer = io.BytesIO()
     # JPEG keeps a county-scale mosaic around 400 KB; PNG of imagery is ~5x.
-    rgb.save(buffer, format="JPEG", quality=82, optimize=True)
+    rgb.save(buffer, format="JPEG", quality=quality, optimize=True)
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
 
     return {

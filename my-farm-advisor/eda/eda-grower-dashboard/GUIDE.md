@@ -24,17 +24,23 @@ Sections, in page order:
 2. KPI row: field count, acres, mean peak NDVI, mean Mar-Nov rainfall, mean
    soil score (each average shows its n);
 3. field map on Esri satellite imagery, coloured by soil score;
-4. fields ranked by peak-season NDVI;
-5. soil score vs peak NDVI with Pearson r;
-6. monthly rainfall, rainfall anomaly, and cumulative GDD against the
+4. field drill-down: hidden until a field is selected, then the field header,
+   its season NDVI curve against its own multi-year mean, a field zoom, the
+   crop history, the season weather storyline, and soil components against the
+   farm average;
+5. fields ranked by peak-season NDVI;
+6. soil score vs peak NDVI with Pearson r;
+7. monthly rainfall, rainfall anomaly, and cumulative GDD against the
    multi-year mean;
-7. soil health components table;
-8. fields to watch: risk rank, one-line reason, suggested action;
-9. data gaps: fields excluded from the analysis panels.
+8. soil health components table;
+9. fields to watch: risk rank, one-line reason, suggested action;
+10. data gaps: fields excluded from the analysis panels.
 
-A crop-year dropdown (2021-2025) swaps every panel client-side. All years,
-Plotly.js, and the satellite basemap mosaic are embedded, so the page needs no
-network access and no data files at view time.
+Two dropdowns drive the page: crop year (2021-2025) and field (`All fields` is
+the farm view). Clicking a map polygon, an NDVI bar, a scatter point, or a row
+in either table selects the field too, and the selection is highlighted across
+every panel. All years, Plotly.js, and the satellite basemaps are embedded, so
+the page needs no network access and no data files at view time.
 
 It is **not** a field-season storyline (see
 [`../eda-field-season-storyline/GUIDE.md`](../eda-field-season-storyline/GUIDE.md)),
@@ -161,6 +167,30 @@ count they were computed from.
   basemap mosaic is embedded at build time. Map tiles are fetched once during
   the build (keyless XYZ).
 
+## Field drill-down
+
+Pick a field from the dropdown, or click it on the map, in the NDVI ranking, in
+the scatter, or in either table. The section opens directly under the field map
+and stays hidden while `All fields` is selected, so the farm view is unchanged.
+
+| Panel | What it shows |
+| --- | --- |
+| Header | Field id, acres, crop, soil score and band, risk and driver, ponding/monitor flag, the reason, and the suggested action |
+| NDVI curve | This year's scene means vs the field's leave-one-out multi-year mean and the farm mean for the year |
+| Field zoom | The field alone on its own embedded satellite mosaic, with a north arrow |
+| Crop history | CDL crop and peak NDVI per year, 2021-2025 |
+| Season weather | Daily rain, Tmax/Tmin with 32 C and 0 C lines, cumulative GDD, metric chips, threshold events |
+| Soil components | Organic matter, pH, drainage, AWC and the weighted score, each against the farm average |
+
+The NDVI curve interpolates each year onto a 7-day grid and clamps outside the
+observed scene span; the comparison line is the mean of the field's **other**
+years, matching the risk model's leave-one-out rule. The weather panel calls the
+field-season storyline engine directly, so a field-year here and its storyline
+PNG agree on rain, GDD, and events.
+
+Clicking a crop-history row switches the crop year and keeps the field, which is
+the fast path for "how did this field do the year before?".
+
 ## Validation
 
 ```bash
@@ -172,8 +202,10 @@ DATA_PIPELINE_DATA_ROOT=/tmp/mfa-tests \
 
 Offline tests cover the soil score, weather aggregation and anomalies, the
 own-history risk ranking and ponding flag, findings and the no-irrigation rule,
-scatter zoom/labels, peak-NDVI selection, grower discovery, and the rendered
-HTML. The CLI refuses to write output when a QA gate fails.
+scatter zoom/labels, peak-NDVI selection, grower discovery, the drill-down
+curve interpolation and leave-one-out baseline, per-field detail records, the
+QA gate for a missing drill-down, and the rendered HTML. The CLI refuses to
+write output when a QA gate fails.
 
 ## Files
 
@@ -189,14 +221,17 @@ HTML. The CLI refuses to write output when a QA gate fails.
 ## Limits
 
 - Peak NDVI is a sampled maximum (at most nine scenes per year), not a daily
-  curve.
+  curve. The drill-down curve is an interpolation between those samples; the
+  flat ends outside each year's scene span mean "no observation", not a plateau.
 - Risk separates fields; it is not an absolute severity score. Two fields on
   identical weather differ only through NDVI and soil.
 - The soil-NDVI correlation is tested on ten points; a weak `r` means "no clear
   relationship", not proof that soil does not matter.
 - The map is a county-scale regional view with a static basemap: fields stay in
   their true positions, so widely separated fields appear as small polygons.
-  Hover and the labels identify them; there is no pan or zoom.
+  Hover and the labels identify them; there is no pan or zoom. The drill-down's
+  field zoom is a separate static panel built from the same imagery, which is
+  why it can be sharp without making the regional map interactive.
 - Weather is NASA POWER gridded data at the field centroid; neighbouring fields
   can share one grid cell.
 - SSURGO summaries are area-weighted soil interpretations, not samples.

@@ -11,8 +11,16 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from scripts.eda.grower_dashboard import findings, ndvi, risk, soil_health, weather as weather_mod
-from scripts.eda.grower_dashboard.basemap import fetch_basemap
+from scripts.eda.grower_dashboard import (
+    detail,
+    findings,
+    ndvi,
+    risk,
+    soil_health,
+    weather as weather_mod,
+)
+from scripts.eda.grower_dashboard.basemap import FIELD_MAX_PIXELS, FIELD_QUALITY, fetch_basemap
+from scripts.eda.grower_dashboard.curves import grid_offsets, season_start
 from scripts.eda.grower_dashboard.load import Grower, crop_for_year
 
 YEARS = (2021, 2022, 2023, 2024, 2025)
@@ -56,29 +64,44 @@ def _bbox(grower: Grower) -> tuple[float, float, float, float]:
 
 MAP_HEIGHT = 780
 MAP_ASPECT = 1182 / MAP_HEIGHT
+DETAIL_MAP_HEIGHT = 430
+DETAIL_MAP_ASPECT = 1.28
 
 
-def _map_view(grower: Grower) -> dict:
-    """Ranges that fill a wide map box without distorting field shapes.
+def _view_for_geometries(
+    geometries: list[dict],
+    *,
+    aspect: float = MAP_ASPECT,
+    pad_frac: float = 0.05,
+    min_pad_m: float = 500.0,
+) -> dict:
+    """Ranges that fill a map box without distorting field shapes.
 
     With equal axis units, Plotly expands a range to satisfy the box aspect.
     Choosing the x range up front avoids grey letterboxing and keeps the
-    satellite mosaic covering the whole plot.
+    satellite mosaic covering the whole plot. The same routine serves the
+    whole-farm map and a single-field zoom; only the aspect and padding differ.
     """
 
     from pyproj import Transformer
 
-    points = [point for item in grower.fields for ring in _project(item.geometry) for point in ring]
+    points = [point for geometry in geometries for ring in _project(geometry) for point in ring]
     xs = [point[0] for point in points]
     ys = [point[1] for point in points]
     xmin, xmax = min(xs), max(xs)
     ymin, ymax = min(ys), max(ys)
 
-    y_pad = (ymax - ymin) * 0.05 or 500.0
-    y0, y1 = ymin - y_pad, ymax + y_pad
+    pad = max((ymax - ymin) * pad_frac, min_pad_m)
+    y0, y1 = ymin - pad, ymax + pad
     x_center = (xmin + xmax) / 2
-    x_half = (y1 - y0) * MAP_ASPECT / 2
+    x_half = max((y1 - y0) * aspect / 2, (xmax - xmin) / 2 + pad)
     x0, x1 = x_center - x_half, x_center + x_half
+    # Re-derive the y range from the chosen width so the aspect is exact even
+    # when the x span (not the y span) was the binding constraint.
+    y_half = (x1 - x0) / aspect / 2
+    y_center = (ymin + ymax) / 2
+    if y_half > (y1 - y0) / 2:
+        y0, y1 = y_center - y_half, y_center + y_half
 
     to_lonlat = Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True)
     west, south = to_lonlat.transform(x0, y0)
@@ -88,6 +111,10 @@ def _map_view(grower: Grower) -> dict:
         "y_range": [y0, y1],
         "lonlat_bbox": (west, south, east, north),
     }
+
+
+def _map_view(grower: Grower) -> dict:
+    return _view_for_geometries([item.geometry for item in grower.fields])
 
 
 def _rings(geometry: dict):
@@ -166,6 +193,10 @@ def _map_figure(
                     opacity=0.8,
                     hovertemplate=hover + "<extra></extra>",
                     showlegend=False,
+                    name=item.field_id,
+                    # Click ids let the page turn any polygon into a selection
+                    # without a second payload lookup.
+                    ids=[item.field_id] * len(x),
                 )
             )
 
@@ -277,6 +308,126 @@ def _map_figure(
     return figure.to_plotly_json()
 
 
+def _field_map_figure(item, soil: dict | None, basemap: dict | None, view: dict) -> dict:
+    """A single-field zoom on the same imagery family as the farm map.
+
+    Same projection and aspect rule as :func:`_map_figure`, one polygon, a
+    north arrow, and its own embedded mosaic so the panel works offline. The
+    hover deliberately carries only year-invariant facts (acres, soil score):
+    the panel is built once, while the crop and NDVI change with the year
+    dropdown.
+    """
+
+    hover = (
+        f"<b>{item.field_id}</b><br>"
+        f"{item.acres:,.1f} ac<br>"
+        + (f"Soil score: {soil['score']:.0f} ({soil['band']})" if soil else "Soil score: n/a")
+    )
+
+    figure = go.Figure()
+    for ring in _project(item.geometry):
+        x = [point[0] for point in ring]
+        y = [point[1] for point in ring]
+        figure.add_trace(
+            go.Scatter(
+                x=x,
+                y=y,
+                mode="lines",
+                # No fill: at field scale the imagery inside the boundary is the
+                # evidence, and a solid soil-colour wash would hide it. The score
+                # travels in the annotation instead.
+                fill="none",
+                line={"color": "#FFFFFF", "width": 3.2},
+                opacity=1.0,
+                hovertemplate=hover + "<extra></extra>",
+                showlegend=False,
+                name=item.field_id,
+                ids=[item.field_id] * len(x),
+            )
+        )
+
+    layout: dict = {
+        "xaxis": {"visible": False, "range": view["x_range"], "fixedrange": True},
+        "yaxis": {
+            "visible": False,
+            "range": view["y_range"],
+            "scaleanchor": "x",
+            "scaleratio": 1,
+            "fixedrange": True,
+        },
+        "margin": {"l": 0, "r": 0, "t": 0, "b": 0},
+        "height": DETAIL_MAP_HEIGHT,
+        "plot_bgcolor": "#20261f",
+        "hovermode": "closest",
+        "annotations": [
+            {
+                "text": "Imagery (c) Esri, Maxar, Earthstar Geographics",
+                "xref": "paper",
+                "yref": "paper",
+                "x": 0.995,
+                "y": 0.012,
+                "xanchor": "right",
+                "showarrow": False,
+                "font": {"size": 9, "color": "#ffffff"},
+                "bgcolor": "rgba(0,0,0,0.45)",
+            },
+            {
+                "text": f"{item.field_id} · {item.acres:,.0f} ac"
+                + (f" · soil {soil['score']:.0f} ({soil['band']})" if soil else ""),
+                "xref": "paper",
+                "yref": "paper",
+                "x": 0.012,
+                "y": 0.012,
+                "xanchor": "left",
+                "showarrow": False,
+                "font": {"size": 10, "color": "#ffffff"},
+                "bgcolor": "rgba(0,0,0,0.5)",
+            },
+            {
+                "text": "N",
+                "xref": "paper",
+                "yref": "paper",
+                "x": 0.045,
+                "y": 0.965,
+                "xanchor": "center",
+                "yanchor": "top",
+                "showarrow": True,
+                "ax": 0.045,
+                "ay": 0.885,
+                "arrowhead": 2,
+                "arrowsize": 1.1,
+                "arrowwidth": 1.6,
+                "arrowcolor": "#ffffff",
+                "font": {"size": 12, "color": "#ffffff"},
+                "bgcolor": "rgba(0,0,0,0.45)",
+            },
+        ],
+    }
+
+    if basemap:
+        layout["images"] = [
+            {
+                "source": basemap["data_uri"],
+                "xref": "x",
+                "yref": "y",
+                "x": basemap["extent"][0],
+                "y": basemap["extent"][3],
+                "sizex": basemap["extent"][1] - basemap["extent"][0],
+                "sizey": basemap["extent"][3] - basemap["extent"][2],
+                "xanchor": "left",
+                "yanchor": "top",
+                "sizing": "stretch",
+                "layer": "below",
+                "opacity": 1.0,
+            }
+        ]
+    else:
+        layout["annotations"][0]["text"] = "Basemap unavailable; field boundary only"
+
+    figure.update_layout(**layout)
+    return figure.to_plotly_json()
+
+
 def _ndvi_figure(records: list[dict], crops: dict[str, dict]) -> dict:
     rows = [record for record in records if record.get("ndvi")]
     rows.sort(key=lambda record: record["ndvi"]["value"])
@@ -293,6 +444,7 @@ def _ndvi_figure(records: list[dict], crops: dict[str, dict]) -> dict:
                 (crops.get(record["field_id"]) or {}).get("name") or "unknown",
                 record["ndvi"]["date"],
             ] for record in rows],
+            ids=[record["field_id"] for record in rows],
             hovertemplate="<b>%{y}</b> %{customdata[0]}<br>Peak NDVI %{x:.2f} on %{customdata[1]}<extra></extra>",
         )
     )
@@ -466,6 +618,7 @@ def _scatter_figure(records: list[dict], correlation: dict | None) -> dict:
                     ]
                     for record in rows
                 ],
+                ids=[record["field_id"] for record in rows],
                 hovertemplate=(
                     "<b>%{customdata[3]}</b> %{customdata[1]}<br>"
                     "%{customdata[0]:,.0f} ac<br>"
@@ -637,9 +790,10 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
         if os.environ.get("GROWER_DASHBOARD_SKIP_BASEMAP") == "1"
         else fetch_basemap(view["lonlat_bbox"])
     )
-    crops_by_year = {year: crop_for_year(grower, year) for year in years}
+    crops_by_year = {candidate: crop_for_year(grower, candidate) for candidate in YEARS}
     # NDVI history is needed for every supported year: the risk ranking compares
-    # a field with its own multi-year mean, not just with its neighbours.
+    # a field with its own multi-year mean, not just with its neighbours, and
+    # the drill-down draws the same scenes as an interpolated curve.
     ndvi_all_years = {
         year: {
             item.field_id: ndvi.field_peak_ndvi(item.field_dir, year)
@@ -647,6 +801,32 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
         }
         for year in YEARS
     }
+    # One zoomed map per field, built once: the geometry and soil colour do not
+    # depend on the crop year, and ten small mosaics cost far less than refetching
+    # the farm mosaic at field scale on every render.
+    field_maps: dict[str, dict] = {}
+    for item in grower.fields:
+        field_view = _view_for_geometries(
+            [item.geometry],
+            aspect=DETAIL_MAP_ASPECT,
+            pad_frac=0.12,
+            min_pad_m=120.0,
+        )
+        field_basemap = (
+            fetch_basemap(
+                field_view["lonlat_bbox"],
+                max_pixels=FIELD_MAX_PIXELS,
+                quality=FIELD_QUALITY,
+            )
+            if basemap
+            else None
+        )
+        field_maps[item.field_id] = _field_map_figure(
+            item,
+            soil_health.score_soil(item.soil),
+            field_basemap,
+            field_view,
+        )
     ndvi_series = {
         item.field_id: {
             year: (ndvi_all_years[year].get(item.field_id) or {}).get("value")
@@ -708,6 +888,7 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
         risk_rows = risk.build_risk_rows(records, baselines, wet_year=wet_year)
         gaps = risk.gap_rows(records)
         note = findings.soil_note(records)
+        soil_rows = _soil_table(records)
 
         ndvi_values = [record["ndvi"]["value"] for record in records if record.get("ndvi")]
         soil_values = [record["soil"]["score"] for record in records if record.get("soil")]
@@ -750,8 +931,22 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
                 }
                 for record in records
             ],
-            "soil_table": _soil_table(records),
+            "soil_table": soil_rows,
             "soil_note": note,
+            "soil_farm_average": detail.soil_farm_average(soil_rows),
+            "field_detail": detail.build_field_detail(
+                grower,
+                year=year,
+                years=YEARS,
+                rendered_years=years,
+                crops_by_year=crops_by_year,
+                ndvi_all_years=ndvi_all_years,
+                weather_frames=weather_frames,
+            ),
+            "season": {
+                "start": season_start(year).isoformat(),
+                "offsets": grid_offsets(year),
+            },
             "risk_table": risk_rows,
             "risk_note": risk.risk_note(wet_year),
             "wet_year": wet_year,
@@ -807,6 +1002,7 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
                 "USDA SSURGO soil summaries",
                 "USDA CDL crop class per year",
             ],
+            "field_maps": field_maps,
         },
         "years": year_payloads,
     }

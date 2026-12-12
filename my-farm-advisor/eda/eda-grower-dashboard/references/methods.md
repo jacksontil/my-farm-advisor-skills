@@ -134,6 +134,51 @@ relationship and names `n`; only at `|r| >= 0.4` does it report moderate or
 strong. The scatter follows the same rule and draws a trend line only when the
 relationship is at least moderate.
 
+## Field drill-down
+
+Selecting a field opens a panel built from the same payload, plus two derived
+series. Nothing is recomputed against the runtime tree at view time.
+
+**Season NDVI curve.** Scenes are irregular (at most about nine clear dates a
+year), so a season cannot be compared year to year as a raw scene list. Each
+field-year is interpolated onto a shared grid of 7-day offsets from March 1
+(41 points, the last always November 30):
+
+- linear between scenes;
+- **clamped outside the observed span** — the nearest scene value is held,
+  because extrapolating a line past the last acquisition would invent growth;
+- a year with a single scene is a flat line, which is what one observation
+  supports.
+
+The comparison line is the **leave-one-out** mean of the field's other years,
+never including the year on screen, for the same reason the risk model is
+leave-one-out: a year cannot hide inside its own baseline. The second
+comparison line is the farm mean for the selected year, averaged across the
+fields that have a curve.
+
+**Crop history.** Five rows, one per CDL year, each with the dominant crop and
+that year's peak NDVI. Rows for years outside the current run are marked and
+are not click targets, because switching to a year with no page would strand
+the view.
+
+**Season weather.** Reuses the field-season storyline engine directly
+(`season_frame`, `cumulative_gdd`, `window_metrics`,
+`detect_weather_events`), so a field-year drill-down and its storyline PNG
+carry the same rain total, the same GDD accumulation, and the same threshold
+events. Daily arrays cover the 275-day Mar 1 - Nov 30 window; cumulative GDD
+still accumulates from January 1, so the March value matches Assignment 3.
+Event thresholds are the storyline defaults (25 mm heavy rain, 32 C hot day,
+0 C frost, 14-day dry spell under 1 mm).
+
+**Soil comparison.** The field's raw value and subscore per component beside
+the farm average. Drainage is categorical, so the farm figure is the modal
+class, not an averaged number that would mean nothing.
+
+**Field zoom.** One polygon on its own embedded mosaic, at
+`max(12 % of the span, 120 m)` padding, with a north arrow and no fill: at field
+scale the imagery inside the boundary is the evidence, and a soil-colour wash
+would hide it.
+
 ## Sampling caveats
 
 - Weather is NASA POWER gridded data at the field centroid; adjacent fields can
@@ -143,6 +188,9 @@ relationship is at least moderate.
   samples from the field.
 - CDL is a 30 m majority label; a field can hold two crops in one year.
 - Peak NDVI is one scene, not a seasonal integral.
+- A drill-down curve is an interpolation between acquisitions; the flat
+  segments outside each year's scene span are the absence of evidence, not a
+  measured plateau.
 
 ## Units
 

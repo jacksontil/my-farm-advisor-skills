@@ -10,7 +10,7 @@ The generated dashboard lives in the runtime data root, not in this repository:
 
 ```text
 $DATA_PIPELINE_DATA_ROOT/data-pipeline/shared/eda/grower-dashboard/ia-grower/
-  ia-grower_dashboard.html          ~5.7 MB, self-contained, no network
+  ia-grower_dashboard.html          ~7.1 MB, self-contained, no network
   ia-grower_dashboard_fields.csv    tidy per-field-year table
   ia-grower_dashboard_manifest.json inputs, QA, and the command that ran
 ```
@@ -43,6 +43,11 @@ dashboard.
 ## What to look at
 
 - The **field map** — soil score on a red-to-green ramp over embedded imagery.
+  Click any field to open its drill-down.
+- The **field drill-down** — the season NDVI curve against the field's own
+  multi-year mean and the farm mean, a sharp field-level satellite zoom, the
+  2021–2025 crop history, the season weather storyline, and soil components
+  against the farm average. Clicking a crop-history row switches the crop year.
 - The **soil components table** — each field's score broken into organic matter,
   pH, drainage, and AWC with weights and contributions, so the 0–100 index is
   auditable rather than a black box.

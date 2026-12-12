@@ -32,12 +32,22 @@ os.environ.setdefault(
 )
 os.environ["GROWER_DASHBOARD_SKIP_BASEMAP"] = "1"
 
-from scripts.eda.grower_dashboard import dashboard, findings, risk, soil_health, weather  # noqa: E402
+from scripts.eda.grower_dashboard import (  # noqa: E402
+    curves,
+    dashboard,
+    detail,
+    findings,
+    qa,
+    risk,
+    soil_health,
+    weather,
+)
 from scripts.eda.grower_dashboard.dashboard import build_payload  # noqa: E402
 from scripts.eda.grower_dashboard.findings import build_findings  # noqa: E402
 from scripts.eda.grower_dashboard.load import discover_grower  # noqa: E402
 from scripts.eda.grower_dashboard.ndvi import field_peak_ndvi  # noqa: E402
 from scripts.eda.grower_dashboard.render import write_dashboard  # noqa: E402
+from scripts.eda.field_season_storyline import weather as storyline_weather  # noqa: E402
 
 LEFT, BOTTOM, RIGHT, TOP = -94.10, 43.16, -94.09, 43.17
 
@@ -417,6 +427,132 @@ def test_discover_grower_reads_canonical_tree(tmp_path: Path):
     assert len(grower.fields) == 1
     assert grower.fields[0].soil is not None
     assert grower.total_acres == 100.0
+
+
+def _grower(tmp_path: Path):
+    """A one-field, one-year grower on disk (2023 only, like the offline fixture)."""
+
+    farm = tmp_path / "growers" / "test-grower" / "farms" / "test-farm"
+    _boundary(farm / "boundary" / "field_boundaries.geojson")
+    field_dir = farm / "fields" / "test-csb-1"
+    _boundary(field_dir / "boundary" / "field_boundary.geojson")
+    (field_dir / "weather").mkdir(parents=True)
+    _weather_frame().to_csv(field_dir / "weather" / "daily_weather.csv", index=False)
+    (field_dir / "soil").mkdir(parents=True)
+    with (field_dir / "soil" / "ssurgo_summary.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(SOIL_ROW))
+        writer.writeheader()
+        writer.writerow(SOIL_ROW)
+    _scene(field_dir, "20230610", red=1300, nir=5000)
+    table = farm / "derived" / "tables" / "ia_2023_cdl.csv"
+    table.parent.mkdir(parents=True)
+    table.write_text(
+        "field_id,year,crop_code,crop_name,pixel_count,pct\n"
+        "test-csb-1,2023,1,Corn,100,100\n",
+        encoding="utf-8",
+    )
+    return discover_grower("test-grower", data_root=tmp_path)
+
+
+def test_curves_clamp_outside_the_scene_span():
+    scenes = [
+        {"date": "2025-06-01", "mean": 0.40},
+        {"date": "2025-07-01", "mean": 0.80},
+    ]
+    # Offsets are days since Mar 1: Jun 1 = 92, Jul 1 = 122.
+    curve = curves.season_curve(scenes, 2025, [0, 92, 107, 122, 274])
+    assert curve == pytest.approx([0.40, 0.40, 0.60, 0.80, 0.80])
+
+
+def test_curves_single_scene_is_flat_not_extrapolated():
+    curve = curves.season_curve([{"date": "2025-07-01", "mean": 0.70}], 2025, [0, 122, 274])
+    assert curve == [0.7, 0.7, 0.7]
+    assert curves.season_curve([], 2025, [0, 122]) is None
+
+
+def test_curves_leave_one_out_never_includes_the_compared_year():
+    offsets = [0, 7]
+    curves_by_year = {2021: [0.2, 0.2], 2022: [0.4, 0.4], 2023: [9.9, 9.9]}
+    assert curves.leave_one_out_mean(curves_by_year, offsets, exclude_year=2023) == [0.3, 0.3]
+    # A year with no other years on disk has no baseline at all.
+    assert curves.leave_one_out_mean({2023: [0.5, 0.5]}, offsets, 2023) is None
+
+
+def test_storyline_events_reach_the_detail_record():
+    frame = _weather_frame(2023)
+    frame.loc[5, "PRECTOTCORR"] = 42.0
+    season = storyline_weather.season_frame(
+        frame, 2023, storyline_weather.WINDOW_START, storyline_weather.WINDOW_END
+    )
+    events = detail._events_for_season(season, 2023)
+    assert any(event["type"] == "heavy_rain" and "42 mm" in event["label"] for event in events)
+    assert all(0 <= event["offset"] <= 274 for event in events)
+
+
+def test_payload_carries_a_drilldown_record_per_field(tmp_path: Path):
+    grower = _grower(tmp_path)
+    payload = build_payload(grower, (2023,))
+    block = payload["years"]["2023"]
+    record = block["field_detail"]["test-csb-1"]
+
+    assert [row["year"] for row in record["crop_history"]] == [2021, 2022, 2023, 2024, 2025]
+    assert record["crop_history"][2]["crop"] == "Corn"
+    # Only 2023 has a page in this run, so only 2023 is a click target.
+    assert [row["rendered"] for row in record["crop_history"]] == [False, False, True, False, False]
+    assert len(record["weather"]["precip"]) == 275
+    assert record["weather"]["gdd_cum"] == sorted(record["weather"]["gdd_cum"])
+    # Only 2023 exists on disk, so the leave-one-out baseline must be absent
+    # rather than equal to the year under review.
+    assert record["ndvi"]["own_mean"] is None
+    assert record["ndvi"]["scenes"]
+    assert block["season"]["offsets"][0] == 0
+    assert block["soil_farm_average"]["organic_matter"]["score"] > 0
+    # Every field click target carries its id.
+    assert set(block["figures"]["map"]["data"][0]["ids"]) == {"test-csb-1"}
+    assert payload["meta"]["field_maps"]["test-csb-1"]["data"]
+
+
+def test_qa_flags_a_missing_drilldown(tmp_path: Path):
+    grower = _grower(tmp_path)
+    payload = build_payload(grower, (2023,))
+    assert qa.check_payload(payload)["status"] == "pass"
+
+    payload["years"]["2023"].pop("field_detail")
+    report = qa.check_payload(payload)
+    assert report["status"] == "fail"
+    assert any(item["check"].endswith("field detail") and item["status"] == "fail" for item in report["checks"])
+
+
+def test_html_wires_the_field_selector_and_drilldown(tmp_path: Path):
+    grower = _grower(tmp_path)
+    payload = build_payload(grower, (2023,))
+    html_path = write_dashboard(payload, tmp_path / "out" / "dash.html", "Test dashboard")
+    document = html_path.read_text(encoding="utf-8")
+
+    for marker in (
+        'id="field"',
+        "All fields",
+        'id="field-detail"',
+        'id="detail-ndvi"',
+        'id="detail-map"',
+        'id="detail-crop"',
+        'id="detail-soil"',
+        'id="detail-rain"',
+        'id="detail-temp"',
+        'id="detail-gdd"',
+        "data-year=",
+        'addEventListener("plotly_click"',
+        "plotly_click",
+        "farm_mean",
+        # Detail charts are rebuilt from scratch: emptying a div without a purge
+        # leaves Plotly's cached layout and the redraw silently no-ops.
+        "Plotly.purge",
+        "Plotly.newPlot",
+    ):
+        assert marker in document
+    # The drill-down must not carry a filesystem path.
+    assert str(tmp_path) not in document
+    assert "file://" not in json.dumps(payload)
 
 
 def test_payload_and_html_are_self_contained(tmp_path: Path):

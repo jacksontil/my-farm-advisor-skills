@@ -17,7 +17,7 @@ found, and how AI was used along the way.
 | Output | one HTML file, no network, no server |
 | Builder | `my-farm-advisor` → [`eda-grower-dashboard`](my-farm-advisor/eda/eda-grower-dashboard/GUIDE.md) |
 | Code | [`my-farm-advisor/data-pipeline/src/scripts/eda/grower_dashboard/`](my-farm-advisor/data-pipeline/src/scripts/eda/grower_dashboard/) |
-| Tests | [`test_grower_dashboard.py`](my-farm-advisor/data-pipeline/src/scripts/tests/test_grower_dashboard.py) — 18 offline tests |
+| Tests | [`test_grower_dashboard.py`](my-farm-advisor/data-pipeline/src/scripts/tests/test_grower_dashboard.py) — 25 offline tests |
 
 ---
 
@@ -31,10 +31,12 @@ can open in a browser and act on, without a data scientist in the loop.
 
 The design constraints shaped everything else:
 
-- **One file.** The HTML embeds its data payload and its basemap, so it can be
-  emailed, archived, or opened on a laptop in a truck with no connectivity.
-- **One grower, one year at a time.** A dropdown switches the crop year; the
-  page re-renders from the embedded payload without reloading or fetching.
+- **One file.** The HTML embeds its data payload and its basemaps — the farm
+  mosaic and one per field for the zoom — so it can be emailed, archived, or
+  opened on a laptop in a truck with no connectivity.
+- **One grower, one year at a time.** Dropdowns switch the crop year and the
+  field; the page re-renders from the embedded payload without reloading or
+  fetching.
 - **Field-relative, not farm-relative.** Risk compares a field with *its own*
   history, so a strong field in a good year is not flagged just because a
   neighbour scored higher.
@@ -43,6 +45,10 @@ The design constraints shaped everything else:
   explain none of the differences between them.
 - **Say what is missing.** Fields without a layer stay visible, are excluded
   from the panels that need it, and are named in a data-gap table.
+- **Answers at two scales.** The farm view ranks every field; a drill-down takes
+  one field at a time to its own season, its own history, and its own imagery,
+  because "which field first" and "what is happening in this field" are
+  different questions.
 
 The Iowa grower is the prototype because all 10 fields have full five-year
 Sentinel-2 and SSURGO coverage, so the page is exercised end to end rather than
@@ -119,9 +125,10 @@ name (Corn / Soybeans), never a nested object.
 
 ### Header
 
-Grower and farm name, field count, and the crop-year dropdown. The dropdown
-defaults to the latest year. Switching years re-renders four Plotly figures and
-three tables from the embedded payload — no reload, no fetch, no server.
+Grower and farm name, field count, and two dropdowns: crop year and field.
+The year defaults to the latest; the field defaults to `All fields`, which is
+the farm view described on this page. Picking a field opens the drill-down
+section (see §4).
 
 ### Findings
 
@@ -162,7 +169,9 @@ NDVI, and soil score. Centre and zoom come from the grower bounding box.
 The basemap decision is worth recording: Plotly's MapLibre raster layers render
 blank under headless SwiftShader, so the mosaic is baked in at build time
 instead. If the build cannot fetch tiles the map degrades to polygons on a plain
-background and says so — the page itself never needs the network.
+background and says so — the page itself never needs the network. The same rule
+supplies the drill-down zoom: one small sharp mosaic per field, fetched once at
+build time.
 
 ### NDVI ranking and soil-vs-NDVI scatter
 
@@ -209,9 +218,120 @@ Data gaps lists field, acres, and missing layers, and appears only when
 something is missing. The footer records sources, generation time, and the
 method note.
 
+Every map polygon, NDVI bar, scatter point, and row in the two tables is a
+click target: clicking one selects that field, which opens the drill-down in
+§4 and highlights the field everywhere else.
+
 ---
 
-## 4. How the 0–100 soil health score is built
+## 4. Field drill-down
+
+The farm view answers "which field first". The drill-down answers "what is
+happening in this field". Selecting a field — from the dropdown, a map polygon,
+an NDVI bar, a scatter point, or a table row — opens a section directly under
+the field map; `All fields` closes it again and restores the farm view exactly.
+
+Selection is one shared state, so what is highlighted on the map is what the
+tables and charts describe. The selected polygon gets a 5 px yellow outline and
+the other fields fade to 0.3 opacity; the matching bar and scatter point stay
+full strength while the rest pale; the matching row in each table is tinted.
+Changing the year keeps the selection, so a field can be followed across
+seasons.
+
+### 4.1 Header
+
+Field id, acres, and crop, then pills: soil score and band, risk score and
+driver, any ponding/monitor flag, and a missing-layer pill when a layer is
+absent. Underneath, the same reason and suggested action the risk table carries,
+so the drill-down cannot contradict the ranking.
+
+For `ia-csb-6` in 2025: **soil 72 (fair)**, **risk 53 with an NDVI driver**,
+**Ponding watch**, reason "peak NDVI 0.82 on 2025-08-28, −0.06 vs its own
+multi-year mean (0.88); wet season and poorly drained soil point to ponding".
+
+### 4.2 Season NDVI against the field's own history
+
+Three lines: this year's scene means (green, with the measured dates), the
+field's leave-one-out multi-year mean (dashed grey), and the farm mean for the
+selected year (dotted). Peak is ringed and labelled.
+
+Two honesty constraints shape this panel:
+
+- **Interpolation, then clamping.** Scenes are irregular — at most about nine
+  clear dates a year — so each year is interpolated onto a shared 7-day grid
+  (41 points from March 1 to November 30). Outside a year's observed span the
+  nearest value is held rather than extrapolated, so a flat segment means "no
+  observation", not a plateau.
+- **Leave-one-out baseline.** The dashed line is the mean of the field's *other*
+  years, never the year on screen. A single odd year therefore cannot hide
+  inside its own baseline — the same rule the risk model uses.
+
+Reading it: `ia-csb-6` tracks the farm mean through June and July, then falls
+below its own average in August, which is the shape the risk score is
+responding to.
+
+### 4.3 Field zoom
+
+The polygon alone on its own embedded Esri mosaic, sharpened for field scale
+(760 px tile budget, 12 % viewport padding), with a north arrow and a label
+carrying field id, acres, and soil score. The polygon is **not** filled: at this
+scale the imagery inside the boundary — tile lines, ponded spots, residue,
+headlands — is the evidence, and a soil-colour wash would hide exactly what a
+scout is looking for.
+
+### 4.4 Crop history
+
+One row per CDL year: crop, peak NDVI, peak date, with the year on screen
+marked. For `ia-csb-6`:
+
+| Year | Crop | Peak NDVI | Peak date |
+| --- | --- | --- | --- |
+| 2021 | Soybeans | 0.90 | 2021-08-12 |
+| 2022 | Corn | 0.91 | 2022-07-18 |
+| 2023 | Soybeans | 0.88 | 2023-08-22 |
+| 2024 | Corn | 0.82 | 2024-08-31 |
+| 2025 | Soybeans | 0.82 | 2025-08-28 |
+
+**Clicking a row switches the crop year** and keeps the field selected, which is
+the fast path for "how did this field do the year before". Rows for years
+outside the current build are greyed and not clickable, because switching to a
+year with no page would strand the view.
+
+### 4.5 Season weather
+
+The field's own storyline for March 1 – November 30, drawn as three stacked
+charts: daily rainfall, Tmax/Tmin with the 32 °C and 0 °C reference lines and
+markers on hot and frost days, and cumulative GDD. Below them, metric chips
+(rain total, heavy-rain days, hot days, frost days, GDD, hottest and coldest
+day) and up to six threshold events — the rest are counted, so the caption stays
+readable instead of becoming a wall of text.
+
+This panel does not reimplement weather maths: it calls the Assignment 3
+field-season storyline engine (`season_frame`, `cumulative_gdd`,
+`window_metrics`, `detect_weather_events`), so a field-year here and its
+storyline PNG agree on the rain total, the GDD curve, the frost dates, and the
+heavy-rain days.
+
+### 4.6 Soil components against the farm average
+
+Organic matter, pH, drainage, and AWC side by side with the farm average: raw
+value, subscore, and the signed difference, plus a weighted-score row. For
+`ia-csb-6`, organic matter 3.88 % scores 75.1 (−0.3 vs the farm), pH 7.15
+scores 70.8 (+4.7), AWC 14.26 in scores 100 (+12.5), drainage is the farm's
+single class, and the total is 72 against a farm average of 68. Drainage's farm
+value is the modal class, not an averaged number that would mean nothing.
+
+### 4.7 What the drill-down does not do
+
+It does not change any number: risk, soil score, and findings are computed once
+per year and shared by every panel. It does not add a layer: the curve uses the
+scenes already read for the peak ranking, and the weather uses the field's own
+`daily_weather.csv`. It does not claim more precision than the data has — see
+the limits in §6.
+
+---
+
+## 5. How the 0–100 soil health score is built
 
 The score summarises SSURGO topsoil properties that drive corn and soybean
 productivity. It ranks fields inside one grower. It is **not** a lab test, a
@@ -265,7 +385,7 @@ total is auditable, and the weights are constants in `soil_health.py`
 
 ---
 
-## 5. Analytical interpretation
+## 6. Analytical interpretation
 
 ### Key patterns
 
@@ -353,7 +473,11 @@ irrigation** — an early version did, and it was wrong.
   fields; the ranking leans entirely on organic matter and AWC.
 - **Sparse NDVI.** At most about nine clear scenes per year, none daily. "Peak
   NDVI" is the best usable observation in a 92-day window, not a seasonal
-  integral; a single cloudy August can move it.
+  integral; a single cloudy August can move it. The drill-down curve is an
+  interpolation on a 7-day grid, and its flat ends mean "no observation", not a
+  measured plateau.
+- **The drill-down does not add data.** It re-presents the same scenes, weather,
+  soil, and CDL that the farm view uses. A prettier curve is not more evidence.
 - **The soil score is an index, not a lab test.** It comes from SSURGO survey
   data at map-unit scale, not from samples taken in these fields. It ranks
   fields for scouting priority; it does not measure this year's fertility. Any
@@ -365,7 +489,7 @@ irrigation** — an early version did, and it was wrong.
 
 ---
 
-## 6. AI usage documentation
+## 7. AI usage documentation
 
 ### Tooling
 
@@ -382,14 +506,15 @@ provenance of the artifact, not incidental.
 
 ### What the AI produced
 
-- The `grower_dashboard` package — 11 modules covering payload assembly, NDVI
+- The `grower_dashboard` package — 13 modules covering payload assembly, NDVI
   aggregation, weather summaries, the soil score, risk ranking, findings
-  generation, figures, the embedded basemap, and the HTML shell.
-- 18 offline tests in `test_grower_dashboard.py` (80 total across the dashboard
+  generation, figures, the embedded basemaps, the field drill-down, the NDVI
+  curve maths, and the HTML shell.
+- 25 offline tests in `test_grower_dashboard.py` (87 total across the dashboard
   and pipeline suites).
 - The subskill documentation: `GUIDE.md`, `references/methods.md`,
   `references/soil-health-score.md`, `references/dashboard-spec.md`.
-- The rendered 5.7 MB dashboard for `ia-grower`, 2021–2025.
+- The rendered 7.1 MB dashboard for `ia-grower`, 2021–2025, with the drill-down.
 - This document.
 
 ### What was reviewed and changed by hand
@@ -408,20 +533,27 @@ trusting the summary:
 | Scatter pinned to 0–100 / 0–1, collapsing a tight cluster into a corner; labels overlapped | Data-zoomed axes with minimum padding, per-point collision-avoiding label slots, no trend line below \|r\| = 0.4 |
 | Correlation stated as a finding when r was −0.11 | Reworded to "no clear relationship (n = 10)" |
 | Drainage treated as a differentiator on ten identical Webster fields | Added the explicit "drainage does not separate fields" note |
+| Drill-down zoom drew a solid green polygon that hid the field's own imagery | Removed the fill; the boundary, north arrow, and a score label carry the information instead |
+| Click handlers were attached with `el.on(...)` before the first plot existed, so selection threw and the detail panel stayed blank | Switched to DOM `addEventListener("plotly_click", ...)`, which is what plotly emits |
+| Plotly annotation rendered `&middot;` as literal text in the zoom label | Used the character itself in annotation strings, which are not parsed as HTML |
+| Crop history showed only the years in the current build, so a one-year run had a one-row history | History always covers the five CDL years; years without a page are marked and are not click targets |
+| Detail weather caption listed all fifteen threshold events | Capped at six, sorted worst-first, with the remainder counted |
 
 ### How AI output was verified
 
 - **Numbers re-derived from the payload.** Every figure quoted in this document
-  and in the README (acres, NDVI, rainfall, anomalies, soil scores, correlations)
-  was read back out of the generated HTML payload rather than from the model's
-  prose.
-- **Rendered, not assumed.** The page was opened and each section checked against
-  `references/dashboard-spec.md`, including the offline-rendering behaviour of
-  the basemap under headless Chromium.
-- **Tests before claims.** The 18 dashboard tests and `./scripts/validate.sh`
+  and in the README (acres, NDVI, rainfall, anomalies, soil scores, correlations,
+  crops, drill-down series) was read back out of the generated HTML payload
+  rather than from the model's prose.
+- **Rendered, not assumed.** The page was opened in headless Chromium and every
+  section checked against `references/dashboard-spec.md`, including the
+  drill-down: a field selected from the dropdown, from a table row, and from a
+  map polygon; a crop-history click moving the year dropdown; and the farm view
+  restored on `All fields`. Console and page errors were captured, not ignored.
+- **Tests before claims.** The 25 dashboard tests and `./scripts/validate.sh`
   run before commits; the validator gates skill layout, provenance, forbidden
   paths, and asset policy.
-- **Review-fix rounds recorded.** Two review rounds of corrections (the table
+- **Review-fix rounds recorded.** Three review rounds of corrections (the table
   above) are separate commits, so the change history shows what was caught and
   when.
 
@@ -431,7 +563,7 @@ claims were defensible, and which ones had to be deleted.
 
 ---
 
-## 7. Reproducing it
+## 8. Reproducing it
 
 ```bash
 export DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime
@@ -449,7 +581,7 @@ the exact command.
 
 The rendered HTML is **not** committed to this repository. Generated outputs
 outside skill example fixtures are excluded by [ASSET_POLICY.md](ASSET_POLICY.md);
-the file is ~5.7 MB and is expected to be regenerated at runtime. See
+the file is ~7.1 MB and is expected to be regenerated at runtime. See
 [`reports/final-project/README.md`](reports/final-project/README.md) for where
 the submission copy lives and how to rebuild it.
 

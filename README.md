@@ -81,9 +81,13 @@ claims.
 
 **Skill:** `my-farm-advisor` → [`grower dashboard`](my-farm-advisor/eda/eda-grower-dashboard/GUIDE.md),
 code in `my-farm-advisor/data-pipeline/src/scripts/eda/grower_dashboard/`.
-One self-contained HTML page per grower: every field on one map, a crop-year
-dropdown, soil health, risk ranking, weather panels, and generated findings.
-No server and no network — the page embeds its payload and its basemap.
+One self-contained HTML page per grower: every field on one map, crop-year and
+field dropdowns, soil health, risk ranking, weather panels, and generated
+findings. Selecting a field opens its drill-down — season NDVI against its own
+multi-year mean and the farm mean, a field-level satellite zoom, the 2021–2025
+crop history, the season weather storyline, and soil components against the
+farm average. No server and no network — the page embeds its payload and its
+basemaps.
 
 **Prototype:** `ia-grower`, Iowa, Kossuth County, 10 fields, 6,409.2 ac,
 2021–2025, built from grower boundaries, Sentinel-2 NDVI, NASA POWER weather,

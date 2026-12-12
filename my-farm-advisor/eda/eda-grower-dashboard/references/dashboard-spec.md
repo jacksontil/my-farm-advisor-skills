@@ -4,16 +4,18 @@ One HTML file per grower. Self-contained, interactive, readable at 1280 px.
 
 ## Page order
 
-1. Header: grower, farm, field count, crop-year dropdown (2021-2025).
+1. Header: grower, farm, field count, crop-year dropdown, field dropdown
+   (`All fields` = the farm view), coverage note.
 2. Findings: up to nine generated sentences.
 3. KPI row: five cards.
 4. Field map.
-5. NDVI ranking and soil-vs-NDVI scatter, side by side.
-6. Weather: three stacked panels.
-7. Soil components table.
-8. Fields to watch table.
-9. Data gaps table (hidden when empty).
-10. Footer: sources, generation time, method note.
+5. Field detail — hidden until a field is selected (section below).
+6. NDVI ranking and soil-vs-NDVI scatter, side by side.
+7. Weather: three stacked panels.
+8. Soil components table.
+9. Fields to watch table.
+10. Data gaps table (hidden when empty).
+11. Footer: sources, generation time, method note.
 
 ## KPI cards
 
@@ -108,6 +110,34 @@ advisory; it does not change the risk number.
 Field, acres, missing layers. Present only when at least one field is missing
 NDVI or soil. This table is the reason a field is absent from the ranked panels.
 
+## Field detail
+
+Hidden until a field is selected; `All fields` restores the farm view. Placed
+directly under the field map, because the map is the main click target.
+
+1. **Header** — field id, acres, crop, a soil-score pill with its band, a risk
+   pill with its driver, any `Ponding watch` / `Monitor` pill, a missing-layer
+   pill when a layer is absent, then the reason and the suggested action.
+2. **NDVI curve** — this year's scene means, the field's leave-one-out
+   multi-year mean (dashed), and the farm mean for the selected year (dotted).
+   Y axis fixed 0-1. Scene points carry the measured value; the dashed and
+   dotted lines are interpolated on a 7-day grid and clamped outside each
+   year's scene span.
+3. **Field zoom** — one polygon, no fill, white outline, its own embedded
+   mosaic, north arrow, and a label with field id, acres, and soil score.
+   No fill is deliberate: the imagery inside the boundary is the point.
+4. **Crop history** — five rows (one per CDL year): crop, peak NDVI, peak date.
+   The current year is marked. A row is a click target only when that year has
+   a page in this run; otherwise it is greyed and labelled not built.
+5. **Season weather** — three stacked charts over the 275-day window: daily
+   rain, Tmax/Tmin with 32 C and 0 C reference lines and hot/frost day
+   markers, and cumulative GDD. Metric chips below (rain, heavy-rain days, hot
+   days, frost days, GDD, hottest and coldest day), then up to six threshold
+   events with a count of the rest.
+6. **Soil components vs farm average** — organic matter, pH, drainage, AWC:
+   field raw, field points, farm raw, farm points, and the signed difference,
+   plus a weighted-score row. Drainage's farm value is the modal class.
+
 ## Findings
 
 Generated per year, in this order:
@@ -129,8 +159,28 @@ Generated per year, in this order:
 
 ## Interaction
 
-One `<select>` with the available years. Changing it re-renders four Plotly
-figures and three tables from the embedded payload; no page reload, no fetch.
+Two `<select>` controls: crop year and field. Changing either re-renders the
+figures and tables from the embedded payload; no page reload, no fetch.
+
+Selection is shared across the page. A click selects a field from:
+
+- any polygon on the field map;
+- a bar in the NDVI ranking;
+- a point in the soil-vs-NDVI scatter;
+- a row in the soil components table or the fields-to-watch table;
+- the field dropdown.
+
+The selected field is highlighted everywhere: a 5 px yellow outline on the map
+with the other fields dimmed to 0.3 opacity, a full-strength bar or marker in
+the two charts, and a tinted row in both tables. `All fields` clears it.
+
+Clicking a crop-history row switches the crop year and keeps the field
+selected, so the detail panels re-render for that season and the year dropdown
+follows. Changing the year any other way keeps the selected field too.
+
+A field with no NDVI or no weather for the selected year still opens; the
+affected panel shows a sentence naming what is missing instead of an empty
+chart.
 
 ## Review checklist
 
@@ -141,6 +191,9 @@ figures and three tables from the embedded payload; no page reload, no fetch.
 - No absolute paths, no `<script src=...>`, no data files referenced.
 - Grey map fill is explained in the section subtitle.
 - Field labels do not collide at county scale.
+- With no field selected the page matches the pre-drill-down layout exactly.
+- Selecting a field fills every detail panel, and clearing it hides the section.
+- A crop-history click moves the year dropdown to the same year.
 - Scatter labels do not collide, and its axes are zoomed to the data.
 - No literal `&middot;` in header text, no `[object Object]` in Crop.
 - Positive anomalies carry a `+` sign.
