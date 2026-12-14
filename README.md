@@ -89,8 +89,9 @@ pass), rain/GDD/hot days to date, and a risk ranking built only from scenes
 through that date. Selecting a field opens its drill-down — season NDVI against
 its own multi-year mean and the farm mean, a field-level satellite zoom, the
 2021–2025 crop history, the season weather storyline, its own monthly
-NDVI/rain/GDD, and soil components against the farm average. No server and no
-network — the page embeds its payload and its basemaps.
+NDVI/rain/GDD, and soil components against the farm average. No server: the page
+embeds its payload, and its field map streams imagery when it can and falls back
+to an embedded mosaic when it cannot.
 
 **Live:** <https://dashboard.tillemafarms.com/> — the root is a generated
 index and the Iowa dashboard is at

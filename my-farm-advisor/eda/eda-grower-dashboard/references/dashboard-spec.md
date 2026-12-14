@@ -1,6 +1,8 @@
 # Dashboard spec - grower dashboard
 
-One HTML file per grower. Self-contained, interactive, readable at 1280 px.
+One HTML file per grower. Self-contained apart from live imagery tiles, which
+degrade to the embedded mosaic when they are unavailable. Interactive, readable
+at 1280 px and usable at 390 px.
 
 ## Page order
 
@@ -33,17 +35,50 @@ Never show an average without its n.
 
 ## Map
 
-- Field polygons drawn as filled SVG traces over an Esri World Imagery mosaic
-  that is embedded as a PNG data URI at build time (projected to EPSG:3857, so
-  shapes are undistorted). No tiles load at view time.
-- Fill: soil score 0-100 on a red-to-green ramp; fields without SSURGO are
-  grey (`z = -1` sentinel, colorbar starts at 0).
-- Hover: field id, acres, crop, peak NDVI, soil score.
-- Fill opacity 0.72 with a 1 px white outline so boundaries stay legible over
-  imagery.
-- Centre and zoom derived from the grower bounding box.
-- If the build cannot fetch tiles, the map degrades to polygons on a plain
-  background and says so. The rendered page itself never needs the network.
+Two renderings of one field set, chosen before the first draw. Both draw the
+same polygons, the same colours, the same hover text, and the same click
+targets; only the imagery differs.
+
+**Tile map (default).** `scattermap` traces over keyless Esri World Imagery
+raster tiles, streamed at view time, so the imagery sharpens as the user zooms.
+MapLibre draws the polygons, which means Plotly never sees the pointer: hit
+testing, hover, and labels are the page's own (see below).
+
+- Fill: soil score 0-100 on a red-to-green ramp, 0.72 so imagery stays
+  readable; 2.4 px white outline. In a month view the fill becomes the binned
+  monthly NDVI ramp, with grey for "no clear scene".
+- Gestures: wheel/trackpad zoom, drag pan, `+`/`-` buttons, `Reset view`, and on
+  touch two fingers to move and zoom while one finger scrolls the page.
+- Selecting a field — dropdown, table row, or polygon — frames that field;
+  `All fields` frames the farm. A selection from the map zooms but does not
+  scroll, because the user is already looking at it.
+- The camera lives in the layout with `uirevision` plus an explicit restore
+  after each redraw, so changing the crop year cannot throw away the user's
+  zoom. The map is drawn at the size of its card: reacting at the design height
+  and shrinking afterwards inflated the zoom by ~0.35 per year change.
+- Hover is an HTML tooltip positioned inside the card, and field labels are HTML
+  positioned from `map.project()` with a greedy de-clutter. MapLibre's own
+  attribution control is removed and the credit moves to a caption under the
+  map, where it cannot cover the southern fields on a 340 px screen.
+- The colour scale is a legend under the map, not a Plotly colorbar: a colorbar
+  reserves ~100 px of the plot width, which on a phone left ~240 px of imagery.
+
+**Embedded map (fallback).** The same polygons as Plotly scatter traces over
+the Esri mosaic embedded at build time, in EPSG:3857 so shapes are undistorted.
+It is used when the page is opened from `file://` (MapLibre's GeoJSON worker
+never runs on a file origin — the raster would paint and the fields would
+silently vanish), when WebGL is absent, and when a one-tile probe shows the
+imagery is unreachable. It still zooms (wheel, box zoom via shift-drag, buttons),
+pans, and resets, so a downloaded copy is usable rather than the poor relation;
+its imagery is fixed and pixelates when magnified, and the page says so.
+
+- `hoveron: "fills"` on every trace: a scatter trace hovers its points and
+  outline, not the inside of a filled area, so without it only the boundary
+  answers a click.
+- Hit testing is the same ray cast as the tile map, in projected metres.
+
+Both: hover carries field id, acres, crop, peak NDVI, soil score; `hovermode` is
+off so Plotly's own hover label cannot sit under the page's tooltip.
 
 ## NDVI ranking
 
@@ -237,18 +272,26 @@ must not assume a wide window:
 - **Controls.** The month row becomes a grid: label and `Play` on one line, a
   full-width slider beneath, then the as-of caption. The caption may wrap; it
   must never widen the page (its column is `minmax(0, 1fr)`).
-- **Maps keep their true aspect.** Plotly's `scaleanchor` holds the x range and
-  grows the y range as the map narrows, which zooms a phone map out to a
-  thumbnail in a tall empty frame. The renderer captures each map's designed
+- **The tile map takes its height from the card.** `mapHeight()` keeps it
+  between 300 and 620 px, so the map is neither a letterbox nor a strip; there
+  is no aspect arithmetic because MapLibre owns the projection.
+- **The fallback map keeps its true aspect.** Plotly's `scaleanchor` holds the x
+  range and grows the y range as the map narrows, which zooms a phone map out to
+  a thumbnail in a tall empty frame. The renderer captures each map's designed
   ranges before the first Plotly call and re-derives the height from the plot
-  width on load and on resize. A phone map is therefore short — the dropdown,
-  tables, and charts are the field pickers there.
+  width on load and on resize. A phone map is therefore short.
 - **Charts reflow.** Heights shrink below 760 px, axes get `automargin`, long
   titles wrap at the colon, scatter bubbles scale down, and the weather legend
   moves below the month axis so it cannot sit on the first panel title.
-- **Legend and attribution stay inside the card.** On a phone the map's
-  bottom-left caption is dropped (the section heading says it) and the imagery
-  credit is kept.
+- **Legend and attribution never cover the map.** The colour scale is a legend
+  under the map and the provider credit a caption under that; MapLibre's own
+  attribution overlay is removed because on a 340 px map it wraps to two lines
+  across the southern fields. On a phone the fallback map drops its
+  bottom-left caption (the section heading says it) and keeps the credit.
+- **Map controls are thumb-sized.** `+`, `-`, and `Reset view` are at least
+  34 px on a desk and 38 px on a phone, with `aria-label`s.
+- **Touch is cooperative.** One finger scrolls the page; two fingers move and
+  zoom the map, and a one-line hint under the map says so.
 
 ## Review checklist
 
@@ -274,4 +317,11 @@ must not assume a wide window:
 - Positive anomalies carry a `+` sign.
 - No action mentions irrigation.
 - At 390 px wide: no horizontal scroll in `Season`, in any month view, or with
-  a field selected; the map is short and undistorted, not zoomed out.
+  a field selected; the map fills the card and keeps the fields' true shapes.
+- The map zooms by wheel, drag, pinch, and buttons; `Reset view` fits every
+  field again; a field click selects it and frames it; `All fields` frames the
+  farm.
+- Opened from `file://`, the map is the embedded mosaic, and it still zooms,
+  pans, and resets.
+- With the imagery blocked, the page falls back to the embedded mosaic and says
+  so in one line.

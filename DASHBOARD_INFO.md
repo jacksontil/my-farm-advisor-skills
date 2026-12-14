@@ -168,26 +168,57 @@ same date**, so "−14 mm" means behind by August, not behind for the year.
 
 ### Field map
 
-Field polygons as filled SVG traces over an Esri World Imagery mosaic embedded
-as a base64 image at build time and projected to EPSG:3857, so shapes are not
-distorted by latitude. Fill is the 0–100 soil score on a red-to-green ramp
-(grey where SSURGO is absent); opacity 0.72 with a 1 px white outline keeps
-boundaries legible against imagery. Hover shows field id, acres, crop, peak
-NDVI, and soil score. Centre and zoom come from the grower bounding box.
+The main map is a real interactive map: field polygons drawn by MapLibre over
+Esri World Imagery raster tiles streamed at view time, so the imagery gets
+sharper as you zoom instead of being fixed at build-time resolution. Fill is the
+0–100 soil score on a red-to-green ramp (grey where SSURGO is absent) at 0.72
+opacity, so the field texture still reads through the colour. Hover shows field
+id, acres, crop, peak NDVI, and soil score.
+
+Gestures are the ones a map should have: wheel or trackpad zoom, drag pan,
+`+`/`-` buttons, and `Reset view` to fit every field. On a phone one finger
+scrolls the page while two fingers move and zoom the map, with a one-line hint
+under it. Clicking a polygon, choosing from the dropdown, or clicking a table
+row frames that field on the map; `All fields` frames the farm again.
+
+Three things about this are not obvious, and each of them was found by looking
+at the page rather than by trusting the library:
+
+- **Plotly cannot hover or click a map polygon.** MapLibre owns the pointer, so
+  `plotly_click` and `plotly_hover` never fire for a map trace. Hit testing,
+  hover, and the field labels are the page's own: a ray cast over the rings the
+  traces already carry, an HTML tooltip, and HTML labels positioned from
+  `map.project()`.
+- **A Plotly colorbar costs a third of a phone's map.** The colorbar reserves
+  about 100 px of plot width, which left roughly 240 px of imagery on a 340 px
+  card. The scale is now a legend under the map, and MapLibre's own attribution
+  became a caption for the same reason: on a phone it wrapped to two lines and
+  covered the southern fields.
+- **MapLibre does not draw vector layers on a `file://` origin.** The raster
+  paints and the polygons silently vanish. So a downloaded copy deliberately
+  gets the embedded mosaic instead — which is why that fallback was kept rather
+  than deleted.
+
+The fallback is the same field set over the mosaic embedded at build time,
+projected to EPSG:3857 so shapes are not distorted by latitude. It is used for a
+`file://` copy, for a browser without WebGL, and when a single-tile probe says
+the imagery is unreachable — in which case the page says so in one line. It
+still zooms (wheel, shift-drag box, buttons), pans, and resets; its imagery is
+fixed and pixelates when magnified. That is a deliberate trade: no canvas
+re-implementation of MapLibre, and a downloaded copy that is usable rather than
+the poor relation.
 
 In a month view the same polygons are recoloured by that month's mean NDVI on a
-red-yellow-green ramp, grey for a field with no clear scene, and the colorbar
-retitles to `Monthly NDVI` with 0.1–0.9 ticks. Hover carries the month value,
-the number of clear scenes and their dates, and the soil score. Nothing is
-re-fetched or re-projected: the page restyles the traces it already has, which
-is why a month change costs no build or network time.
+red-yellow-green ramp, grey for a field with no clear scene, and the legend
+changes with them. Hover carries the month value, the number of clear scenes and
+their dates, and the soil score. Nothing is re-fetched or re-projected: the page
+restyles the traces it already has, which is why a month change costs no build
+or network time. The camera also survives a crop-year change, because the zoom
+belongs to the user, not to the redraw.
 
-The basemap decision is worth recording: Plotly's MapLibre raster layers render
-blank under headless SwiftShader, so the mosaic is baked in at build time
-instead. If the build cannot fetch tiles the map degrades to polygons on a plain
-background and says so — the page itself never needs the network. The same rule
-supplies the drill-down zoom: one small sharp mosaic per field, fetched once at
-build time.
+The drill-down keeps its own field zoom on an embedded per-field mosaic: ten
+extra MapLibre instances would each hold a tile cache for one polygon at a time,
+and the panel's job is a sharp still, not exploration.
 
 ### NDVI ranking and soil-vs-NDVI scatter
 
@@ -272,8 +303,9 @@ The distinction is not cosmetic, so the page enforces three rules:
 
 Fields are recoloured in place by the month's mean NDVI on a red-yellow-green
 ramp (the same "red is sparser" language as the soil score), grey for no scene,
-with the colorbar retitled to `Monthly NDVI` and 0.1–0.9 ticks. The tooltip
-gives the value, the number of clear scenes and their dates, and the soil score:
+with the legend switching to `Monthly NDVI` (0.1 bare soil to 0.9 full canopy).
+The tooltip gives the value, the number of clear scenes and their dates, and the
+soil score:
 
 > **ia-csb-6** 596 ac · Soybeans — Aug NDVI 0.82 · 1 clear scene: Aug 28 —
 > Soil score: 72 (fair)
@@ -633,7 +665,7 @@ provenance of the artifact, not incidental.
   aggregation, weather summaries, the soil score, risk ranking, findings
   generation, figures, the embedded basemaps, the field drill-down, the NDVI
   curve maths, the month view, the static-site publisher, and the HTML shell.
-- 46 offline tests in `test_grower_dashboard.py` (108 total across the dashboard
+- 48 offline tests in `test_grower_dashboard.py` (110 total across the dashboard
   and pipeline suites).
 - The subskill documentation: `GUIDE.md`, `references/methods.md`,
   `references/soil-health-score.md`, `references/dashboard-spec.md`.
@@ -666,6 +698,13 @@ trusting the summary:
 | Month band shaded July when August was selected | The weather chart has categorical month axes, so a date-coordinate band landed on the wrong month; bands are paper-referenced, one ninth per month |
 | Slider labels collided (`SeasonMar`) and drifted from the thumb | Labels pinned to the ten thumb positions with `calc(8px + (100% - 16px) * i / 9)` |
 | NDVI colorbar lost its tick labels after restyling | Tick values were still 0–100; the month view swaps `tickvals` with the range |
+| Map polygon click did nothing unless you hit the outline exactly | A scatter trace hovers its points and outline, never the inside of a filled area; both maps now ray-cast the rings the traces carry |
+| `+`/`-` worked but `Reset view` restored the panned view | Plotly mutates the range arrays it is handed, so the saved "designed" view had been overwritten; ranges are copied in and out |
+| Twelve `Style is not done loading` errors on every load | Plotly adds its GeoJSON sources before MapLibre's style is ready; the first draw now installs the map and waits for `styledata` |
+| Every crop-year change nudged the map zoom by 0.35 | The map was drawn at the design height and shrunk afterwards, so "preserve the bounds" applied twice; it is drawn at the card's size and the camera restored after each redraw |
+| The map ignored the mouse wheel | Plotly turns MapLibre's own scroll handler off and zooms the camera itself, so the figure needs `scrollZoom: true` |
+| A Plotly colorbar covered the map's right fifth on a phone | A colorbar reserves ~100 px of plot width; the scale is a legend under the map now, and MapLibre's attribution a caption (its overlay wrapped to two lines across the southern fields) |
+| Two hover labels appeared at once | Plotly's own label drew under the page's tooltip; `hovermode` is off on the map figures |
 
 ### How AI output was verified
 
@@ -681,7 +720,7 @@ trusting the summary:
   snow scenes), August (all fields in canopy) and October 2024 (ponding case),
   with the Play button stepped forward and the season view restored byte-for-
   byte. Console and page errors were captured, not ignored.
-- **Tests before claims.** The 46 dashboard tests and `./scripts/validate.sh`
+- **Tests before claims.** The 48 dashboard tests and `./scripts/validate.sh`
   run before commits; the validator gates skill layout, provenance, forbidden
   paths, and asset policy.
 - **Review-fix rounds recorded.** Four review rounds of corrections (the table

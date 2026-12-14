@@ -367,8 +367,9 @@ uses only scenes through that date. Selecting a field — from the dropdown, the
 map, a chart, the monthly lines, or a table — opens its drill-down: season NDVI
 against its own multi-year mean, a field-level satellite zoom, crop history, the
 season weather storyline, its own monthly NDVI/rain/GDD, and soil components
-against the farm average. The page needs no network — the basemap mosaics are
-embedded at build time. Full contract in
+against the farm average. The main map streams Esri imagery and zooms, pans, and
+resets; without a network it falls back to a mosaic embedded at build time, and
+says so. Full contract in
 [`eda/eda-grower-dashboard/GUIDE.md`](eda/eda-grower-dashboard/GUIDE.md).
 
 ```bash

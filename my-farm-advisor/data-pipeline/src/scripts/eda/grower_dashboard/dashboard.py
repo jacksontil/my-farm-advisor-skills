@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import statistics
 from datetime import UTC, datetime
@@ -20,7 +21,13 @@ from scripts.eda.grower_dashboard import (
     soil_health,
     weather as weather_mod,
 )
-from scripts.eda.grower_dashboard.basemap import FIELD_MAX_PIXELS, FIELD_QUALITY, fetch_basemap
+from scripts.eda.grower_dashboard.basemap import (
+    ATTRIBUTION,
+    ESRI_URL,
+    FIELD_MAX_PIXELS,
+    FIELD_QUALITY,
+    fetch_basemap,
+)
 from scripts.eda.grower_dashboard.curves import grid_offsets, season_start
 from scripts.eda.grower_dashboard.load import Grower, crop_for_year
 
@@ -83,6 +90,35 @@ MAP_HEIGHT = 780
 MAP_ASPECT = 1182 / MAP_HEIGHT
 DETAIL_MAP_HEIGHT = 430
 DETAIL_MAP_ASPECT = 1.28
+
+#: Soil score ramp, red to green. One definition feeds the polygon fills, the
+#: colorbar in both map renderings, and the CSS-free month restyle in the page.
+SOIL_RAMP = [
+    [0.0, "#A50026"],
+    [0.25, "#F46D43"],
+    [0.50, "#FEE08B"],
+    [0.75, "#66BD63"],
+    [1.0, "#006837"],
+]
+
+#: A MapLibre style object embedded in the figure. The same keyless Esri World
+#: Imagery tiles the build-time mosaic is cut from, so the interactive map and
+#: the offline fallback show the same imagery family — one sharpens as you zoom,
+#: the other is a fixed mosaic. The attribution string is what MapLibre's own
+#: attribution control renders, so it cannot drift from the provider's terms.
+ESRI_TILE_STYLE = {
+    "version": 8,
+    "sources": {
+        "esri": {
+            "type": "raster",
+            "tiles": [ESRI_URL],
+            "tileSize": 256,
+            "maxzoom": 19,
+            "attribution": ATTRIBUTION,
+        }
+    },
+    "layers": [{"id": "esri", "type": "raster", "source": "esri"}],
+}
 
 
 def _view_for_geometries(
@@ -161,14 +197,98 @@ def _soil_color(score: float | None) -> str:
         return "#BDBDBD"
     from plotly.colors import sample_colorscale
 
-    scale = [
-        [0.0, "#A50026"],
-        [0.25, "#F46D43"],
-        [0.50, "#FEE08B"],
-        [0.75, "#66BD63"],
-        [1.0, "#006837"],
-    ]
-    return sample_colorscale(scale, [max(0.0, min(1.0, score / 100.0))])[0]
+    return sample_colorscale(SOIL_RAMP, [max(0.0, min(1.0, score / 100.0))])[0]
+
+
+def _rings_lonlat(geometry: dict) -> list[list[tuple[float, float]]]:
+    """Closed lon/lat rings, for a map trace drawn in geographic space."""
+
+    rings: list[list[tuple[float, float]]] = []
+    for ring in _rings(geometry):
+        points = [(float(lon), float(lat)) for lon, lat in ring]
+        if points and points[0] != points[-1]:
+            points.append(points[0])
+        rings.append(points)
+    return rings
+
+
+def _field_parts(grower: Grower, records: list[dict], crops: dict[str, dict]) -> list[dict]:
+    """Everything both map renderings need, field by field.
+
+    The page draws the same fields twice — as a MapLibre tile map when it can
+    reach the imagery, and as the embedded mosaic when it cannot. One shared
+    description keeps the colours, the hover text, and the trace order
+    identical between the two, so falling back changes the imagery and nothing
+    else.
+    """
+
+    record_by_id = {record["field_id"]: record for record in records}
+    parts: list[dict] = []
+    for item in grower.fields:
+        record = record_by_id.get(item.field_id, {})
+        soil = record.get("soil")
+        ndvi_record = record.get("ndvi")
+        crop = (crops.get(item.field_id) or {}).get("name") or "unknown"
+        peak = f"{ndvi_record['value']:.2f}" if ndvi_record else "n/a"
+        hover = (
+            f"<b>{item.field_id}</b><br>"
+            f"{item.acres:,.0f} ac &middot; {crop}<br>"
+            f"Peak NDVI: {peak}<br>"
+        )
+        hover += f"Soil score: {soil['score']:.0f}" if soil else "Soil score: n/a"
+        parts.append(
+            {
+                "field_id": item.field_id,
+                "color": _soil_color(soil["score"] if soil else None),
+                "hover": hover,
+                "rings_3857": _project(item.geometry),
+                "rings_lonlat": _rings_lonlat(item.geometry),
+            }
+        )
+    return parts
+
+
+def _label_points(parts: list[dict], key: str):
+    """One label per field, just above the northern edge of its first ring."""
+
+    xs, ys, text = [], [], []
+    for part in parts:
+        rings = part.get(key) or []
+        if not rings or not rings[0]:
+            continue
+        ring = rings[0]
+        ring_x = [point[0] for point in ring]
+        ring_y = [point[1] for point in ring]
+        xs.append((min(ring_x) + max(ring_x)) / 2)
+        ys.append(max(ring_y))
+        text.append(part["field_id"])
+    return xs, ys, text
+
+
+def _tile_view(
+    lonlat_bbox: tuple[float, float, float, float],
+    *,
+    width: float = 1120.0,
+    height: float = 620.0,
+) -> tuple[dict, float]:
+    """Centre and zoom that frame the farm in a ``width`` x ``height`` box.
+
+    The browser re-fits with MapLibre's own ``cameraForBounds`` once it knows
+    the real size; this is the first-paint guess, so the map is never briefly
+    lost at the wrong scale.
+    """
+
+    west, south, east, north = lonlat_bbox
+    center = {"lon": (west + east) / 2, "lat": (south + north) / 2}
+    dlon = max(east - west, 1e-6)
+    dlat_mercator = max(
+        math.asinh(math.tan(math.radians(north)))
+        - math.asinh(math.tan(math.radians(south))),
+        1e-6,
+    )
+    zoom_x = math.log2(360.0 * width / (256.0 * dlon))
+    zoom_y = math.log2(2.0 * math.pi * height / (256.0 * dlat_mercator))
+    return center, round(min(zoom_x, zoom_y) - 0.12, 2)
 
 
 def _map_figure(
@@ -178,89 +298,42 @@ def _map_figure(
     basemap: dict | None,
     view: dict,
 ) -> dict:
-    record_by_id = {record["field_id"]: record for record in records}
-    figure = go.Figure()
-    traces = []
+    """The offline map: field polygons over the mosaic embedded at build time.
 
-    for item in grower.fields:
-        record = record_by_id.get(item.field_id, {})
-        soil = record.get("soil")
-        ndvi_record = record.get("ndvi")
-        color = _soil_color(soil["score"] if soil else None)
-        hover = (
-            f"<b>{item.field_id}</b><br>"
-            f"{item.acres:,.0f} ac &middot; {(crops.get(item.field_id) or {}).get('name') or 'unknown'}<br>"
-            f"Peak NDVI: {ndvi_record['value']:.2f}<br>" if ndvi_record else
-            f"<b>{item.field_id}</b><br>"
-            f"{item.acres:,.0f} ac &middot; {(crops.get(item.field_id) or {}).get('name') or 'unknown'}<br>"
-            "Peak NDVI: n/a<br>"
-        )
-        hover += f"Soil score: {soil['score']:.0f}" if soil else "Soil score: n/a"
-        for ring in _project(item.geometry):
-            x = [point[0] for point in ring]
-            y = [point[1] for point in ring]
-            traces.append(
+    Kept even though the page prefers the tile map, because a downloaded copy
+    opened from ``file://`` cannot run MapLibre's vector layers and must still
+    show the fields. Axes are free so this map zooms, pans, and resets exactly
+    like the interactive one.
+    """
+
+    parts = _field_parts(grower, records, crops)
+    figure = go.Figure()
+
+    for part in parts:
+        for ring in part["rings_3857"]:
+            figure.add_trace(
                 go.Scatter(
-                    x=x,
-                    y=y,
+                    x=[point[0] for point in ring],
+                    y=[point[1] for point in ring],
                     mode="lines",
                     fill="toself",
-                    fillcolor=color,
+                    fillcolor=part["color"],
                     line={"color": "#ffffff", "width": 2.4},
                     opacity=0.8,
-                    hovertemplate=hover + "<extra></extra>",
+                    hovertemplate=part["hover"] + "<extra></extra>",
+                    # Without this, only the outline answers a hover or a
+                    # click: a scatter trace hovers its points by default, and
+                    # the point of clicking a field is clicking its middle.
+                    hoveron="fills",
                     showlegend=False,
-                    name=item.field_id,
+                    name=part["field_id"],
                     # Click ids let the page turn any polygon into a selection
                     # without a second payload lookup.
-                    ids=[item.field_id] * len(x),
+                    ids=[part["field_id"]] * len(ring),
                 )
             )
 
-    for trace in traces:
-        figure.add_trace(trace)
-
-    # Hidden marker trace exists only to draw the soil-score colorbar.
-    figure.add_trace(
-        go.Scatter(
-            x=[None],
-            y=[None],
-            mode="markers",
-            marker={
-                "size": 0.1,
-                "opacity": 0,
-                "cmin": 0,
-                "cmax": 100,
-                "colorscale": [
-                    [0.0, "#A50026"],
-                    [0.25, "#F46D43"],
-                    [0.50, "#FEE08B"],
-                    [0.75, "#66BD63"],
-                    [1.0, "#006837"],
-                ],
-                "showscale": True,
-                "colorbar": {
-                    "title": {"text": "Soil score"},
-                    "tickvals": [0, 20, 40, 60, 80, 100],
-                    "thickness": 12,
-                    "len": 0.85,
-                },
-            },
-            hoverinfo="skip",
-            showlegend=False,
-        )
-    )
-
-    # Field labels at polygon centroids; fields are far apart at county scale,
-    # so labels stay legible without overlapping the small polygons.
-    label_x, label_y, label_text = [], [], []
-    for item in grower.fields:
-        ring = _project(item.geometry)[0]
-        xs_item = [point[0] for point in ring]
-        ys_item = [point[1] for point in ring]
-        label_x.append((min(xs_item) + max(xs_item)) / 2)
-        label_y.append(max(ys_item))
-        label_text.append(item.field_id)
+    label_x, label_y, label_text = _label_points(parts, "rings_3857")
     figure.add_trace(
         go.Scatter(
             x=label_x,
@@ -278,19 +351,27 @@ def _map_figure(
         "xaxis": {
             "visible": False,
             "range": view["x_range"],
-            "fixedrange": True,
+            "fixedrange": False,
+            "showgrid": False,
         },
         "yaxis": {
             "visible": False,
             "range": view["y_range"],
             "scaleanchor": "x",
             "scaleratio": 1,
-            "fixedrange": True,
+            "fixedrange": False,
+            "showgrid": False,
         },
+        # Drag pans, the wheel zooms, shift-drag draws a box, and a double click
+        # returns to the designed view — the same gestures as the tile map, so a
+        # downloaded copy is not the poor relation.
+        "dragmode": "pan",
         "margin": {"l": 0, "r": 0, "t": 0, "b": 0},
         "height": MAP_HEIGHT,
         "plot_bgcolor": "#20261f",
-        "hovermode": "closest",
+        # The page draws its own tooltip (the tile map has no Plotly hover at
+        # all, so both maps share one). Plotly's label would sit underneath it.
+        "hovermode": False,
         "annotations": [
             {
                 "text": "Imagery (c) Esri, Maxar, Earthstar Geographics",
@@ -322,6 +403,61 @@ def _map_figure(
         layout["annotations"][0]["text"] = "Basemap unavailable; field boundaries only"
 
     figure.update_layout(**layout)
+    return figure.to_plotly_json()
+
+
+def _tile_map_figure(
+    grower: Grower,
+    records: list[dict],
+    crops: dict[str, dict],
+    view: dict,
+) -> dict:
+    """The interactive map: Esri World Imagery tiles with the fields on top.
+
+    Tiles are fetched by MapLibre at view time, so the imagery sharpens as the
+    user zooms instead of being fixed at build-time resolution. Nothing is
+    embedded here: this figure costs a few KB, and when the tiles cannot be
+    reached the page draws :func:`_map_figure` instead.
+    """
+
+    parts = _field_parts(grower, records, crops)
+    center, zoom = _tile_view(view["lonlat_bbox"])
+    figure = go.Figure()
+
+    for part in parts:
+        for ring in part["rings_lonlat"]:
+            figure.add_trace(
+                go.Scattermap(
+                    lon=[point[0] for point in ring],
+                    lat=[point[1] for point in ring],
+                    mode="lines",
+                    fill="toself",
+                    fillcolor=part["color"],
+                    # Imagery has to stay readable through the fill: this is the
+                    # map whose whole point is that it gets sharper as you zoom.
+                    opacity=0.72,
+                    line={"color": "#ffffff", "width": 2.4},
+                    hovertemplate=part["hover"] + "<extra></extra>",
+                    showlegend=False,
+                    name=part["field_id"],
+                    ids=[part["field_id"]] * len(ring),
+                )
+            )
+
+    figure.update_layout(
+        map={
+            "style": ESRI_TILE_STYLE,
+            "center": center,
+            "zoom": zoom,
+            # The camera belongs to the user: a crop-year change redraws the
+            # polygons and must not throw away their zoom.
+            "uirevision": "farm-map",
+        },
+        margin={"l": 0, "r": 0, "t": 0, "b": 0},
+        height=MAP_HEIGHT,
+        showlegend=False,
+        hovermode=False,
+    )
     return figure.to_plotly_json()
 
 
@@ -1007,6 +1143,7 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
             },
             "figures": {
                 "map": _map_figure(grower, records, crops, basemap, view),
+                "map_tiles": _tile_map_figure(grower, records, crops, view),
                 "ndvi": _ndvi_figure(records, crops),
                 "scatter": _scatter_figure(records, correlation),
                 "weather": _weather_figure(grower_weather[year], base, anomaly, year),

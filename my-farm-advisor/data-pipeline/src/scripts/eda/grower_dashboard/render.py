@@ -93,6 +93,37 @@ _TEMPLATE = """<!DOCTYPE html>
   td .pill { text-transform: capitalize; }
   .note-text { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
   .chart { width: 100%; min-width: 0; }
+  /* The map is the page's only direct-manipulation panel. Controls float over
+     it, the field labels are HTML (MapLibre has no font sprite in a custom
+     style, so Plotly text cannot draw them), and the tooltip replaces Plotly's
+     hover layer because MapLibre owns the pointer. */
+  .map-shell { position: relative; }
+  .map-shell #map { border-radius: 6px; overflow: hidden; }
+  .map-tools { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex;
+               flex-direction: column; align-items: stretch; gap: 6px; }
+  .map-tools button { min-width: 34px; height: 34px; padding: 0 10px; cursor: pointer;
+                      border: 1px solid #C9D2C6; border-radius: 6px;
+                      background: rgba(255,255,255,0.95); color: #1F2A1C;
+                      font: inherit; font-size: 16px; font-weight: 650; line-height: 1;
+                      box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+  .map-tools button:hover { background: #FFFFFF; }
+  .map-tools button:focus-visible { outline: 2px solid #2E7D32; outline-offset: 1px; }
+  #map-reset { height: 30px; font-size: 12.5px; font-weight: 600; }
+  .map-tip { position: absolute; z-index: 4; max-width: 250px; padding: 6px 8px;
+             border-radius: 6px; background: rgba(22,26,20,0.93); color: #FFFFFF;
+             font-size: 12px; line-height: 1.35; pointer-events: none; }
+  .map-labels { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+  .map-labels span { position: absolute; transform: translate(-50%, -115%); white-space: nowrap;
+                     font-size: 10px; font-weight: 650; color: #FFFFFF;
+                     text-shadow: 0 0 3px rgba(0,0,0,0.95), 0 0 6px rgba(0,0,0,0.75); }
+  /* The legend lives under the map instead of inside it: a Plotly colorbar
+     reserves ~100 px of the plot width for itself, which on a phone left the
+     map about 240 px wide. */
+  .map-legend { display: flex; align-items: center; gap: 8px; margin-top: 8px;
+                font-size: 12px; color: var(--muted); }
+  .map-legend-bar { width: 132px; height: 9px; border-radius: 5px;
+                    border: 1px solid var(--line); }
+  #map-credit { margin-top: 4px; font-size: 11.5px; }
   .detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 6px; }
   .detail-head .who { font-size: 20px; font-weight: 650; letter-spacing: -0.2px; }
   .detail-head .who small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 8px; }
@@ -141,6 +172,13 @@ _TEMPLATE = """<!DOCTYPE html>
     #month-row #month-label { grid-row: 3; grid-column: 2; align-self: center; }
     #month-row #month-scope { grid-row: 4; grid-column: 1 / -1; }
     .detail-months { gap: 8px; }
+    /* Buttons have to be thumb-sized, and the map must not steal the page's
+       vertical scroll: MapLibre asks for two fingers on touch. */
+    .map-tools button { min-width: 38px; height: 38px; }
+    #map-reset { height: 34px; padding: 0 8px; font-size: 12px; }
+    .map-labels span { font-size: 9px; }
+    .map-legend { font-size: 11.5px; }
+    .map-legend-bar { width: 104px; }
   }
 </style>
 </head>
@@ -180,7 +218,24 @@ _TEMPLATE = """<!DOCTYPE html>
 
   <section>
     <h2>Field map <small id="map-note">Colour = soil health score; click a field for its detail</small></h2>
-    <div id="map" class="chart"></div>
+    <div class="map-shell" id="map-shell">
+      <div id="map" class="chart"></div>
+      <div class="map-tools">
+        <button type="button" id="map-zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+        <button type="button" id="map-zoom-out" aria-label="Zoom out" title="Zoom out">&minus;</button>
+        <button type="button" id="map-reset" aria-label="Reset view to every field"
+                title="Fit every field">Reset view</button>
+      </div>
+      <div class="map-tip" id="map-tip" hidden></div>
+      <div class="map-labels" id="map-labels" aria-hidden="true"></div>
+    </div>
+    <div class="map-legend" id="map-legend">
+      <span class="map-legend-bar" id="map-legend-bar"></span>
+      <span id="map-legend-text">Soil score 0 (poor) &middot; 100 (good)</span>
+    </div>
+    <p class="note-text" id="map-credit" hidden></p>
+    <p class="note-text" id="map-hint" hidden></p>
+    <p class="note-text" id="map-offline" hidden></p>
   </section>
 
   <section id="field-detail" hidden>
@@ -343,6 +398,18 @@ const NDVI_SCALE = [[0, NDVI_COLORS[0]], [0.125, NDVI_COLORS[1]], [0.25, NDVI_CO
                     [0.375, NDVI_COLORS[3]], [0.5, NDVI_COLORS[4]], [0.625, NDVI_COLORS[5]],
                     [0.75, NDVI_COLORS[6]], [0.875, NDVI_COLORS[7]], [1, NDVI_COLORS[8]]];
 const NDVI_TICKS = [0.1, 0.3, 0.5, 0.7, 0.9];
+/* The soil ramp, as CSS: same five stops the Python side fills polygons with,
+   so the legend cannot drift from the colours on the map. */
+const SOIL_RAMP = ["#A50026", "#F46D43", "#FEE08B", "#66BD63", "#006837"];
+function updateMapLegend(rec) {
+  const bar = document.getElementById("map-legend-bar");
+  const text = document.getElementById("map-legend-text");
+  if (!bar || !text) return;
+  bar.style.background = `linear-gradient(90deg, ${(rec ? NDVI_COLORS : SOIL_RAMP).join(", ")})`;
+  text.textContent = rec
+    ? `${rec.label} NDVI 0.1 (bare soil) \u00b7 0.9 (full canopy)`
+    : "Soil score 0 (poor) \u00b7 100 (good)";
+}
 function ndviColor(value) {
   if (value === null || value === undefined) return "#BDBDBD";
   let index = 0;
@@ -387,15 +454,29 @@ function chartHeight(base) {
   return base;
 }
 
-/* Map figures are drawn for a 1.515:1 plot box. Plotly's scaleanchor keeps
-   the x range and grows the y range when the box is narrower than that, so at
-   700 px the farm is already zoomed out twice over and a phone renders ten
-   fields as a thumbnail inside a tall empty frame. Re-derive the height from
-   the plot width instead and pin both ranges, so the aspect never drifts.
+/* ---------------------------------------------------------------- farm map */
 
-   The ranges have to be captured before the first Plotly call: react() and
-   newPlot() mutate the range arrays they are given, and a "designed" range
-   read after that first draw is already the expanded one. */
+/* The field map has two personalities, chosen before the first draw.
+
+   "tiles"  MapLibre with live Esri World Imagery: wheel and pinch zoom, drag
+            pan, and imagery that sharpens as you zoom. Needs a network and
+            WebGL, so it cannot serve a copy opened from a file.
+   "static" The same fields over the mosaic embedded at build time. It still
+            zooms (wheel, box, buttons), pans, and resets — a downloaded copy is
+            usable, the imagery is just fixed and pixelates when magnified.
+
+   Both draw the same polygons, colours, hover text, and click targets, and both
+   keep the camera in Plotly's layout, so a crop-year change redraws the fields
+   without throwing the user's zoom away. */
+
+const MAP_MODE = {
+  name: null, fitted: false, drawn: false, farm: null,
+  boundsLl: {}, boundsPx: {}, labels: [],
+};
+
+/* Plotly mutates the range arrays it is given, so the designed view has to be
+   captured before the first react(). Static mode only: the tile map has no
+   axes to pin. */
 const MAP_GEOMETRY = {};
 function mapGeometry(key, figure) {
   if (!MAP_GEOMETRY[key] && figure && figure.layout && figure.layout.xaxis) {
@@ -407,22 +488,144 @@ function mapGeometry(key, figure) {
   }
   return MAP_GEOMETRY[key];
 }
+
+function hasWebGL() {
+  try {
+    const canvas = document.createElement("canvas");
+    return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+  } catch (error) {
+    return false;
+  }
+}
+
+/* A copy opened from file:// never renders MapLibre's GeoJSON layers — the
+   raster paints and the fields silently disappear, which is worse than an
+   honest static map. That check is the one place the protocol matters. */
+function initialMapMode() {
+  if (location.protocol === "file:") return "static";
+  return hasWebGL() ? "tiles" : "static";
+}
+
+function activeMapFigure(data) {
+  const tiles = data && data.figures ? data.figures.map_tiles : null;
+  return (MAP_MODE.name === "tiles" && tiles) ? tiles : data.figures.map;
+}
+
+/* Plotly adds its GeoJSON sources as soon as it has a map, which can beat the
+   style's first load and throws "Style is not done loading" once per trace.
+   The first draw therefore installs the map alone and waits for the style
+   before handing over the polygons. */
+function styleReady(map, timeout) {
+  return new Promise(resolve => {
+    if (!map) { resolve(false); return; }
+    let settled = false;
+    const finish = value => { if (!settled) { settled = true; resolve(value); } };
+    if (map.isStyleLoaded && map.isStyleLoaded()) { finish(true); return; }
+    const timer = setTimeout(() => finish(!!(map.isStyleLoaded && map.isStyleLoaded())), timeout || 5000);
+    map.once("styledata", () => { clearTimeout(timer); finish(true); });
+  });
+}
+
+function mapInstance() {
+  const el = document.getElementById("map");
+  const layout = el && el._fullLayout;
+  const sub = layout && layout.map && layout.map._subplot;
+  return (sub && sub.map) || null;
+}
+
+/* Per-field boxes in both coordinate spaces: lon/lat for the tile map, the
+   projected metres of the embedded mosaic for the fallback. */
+function captureMapBounds(data) {
+  const boxes = (figure, lonlat) => {
+    const out = {};
+    ((figure && figure.data) || []).forEach(trace => {
+      const id = trace.ids && trace.ids.length ? trace.ids[0] : null;
+      const xs = lonlat ? trace.lon : trace.x;
+      const ys = lonlat ? trace.lat : trace.y;
+      if (!id || !xs || !ys) return;
+      const box = out[id] || (out[id] = {w: Infinity, s: Infinity, e: -Infinity, n: -Infinity});
+      for (let i = 0; i < xs.length; i += 1) {
+        if (xs[i] === null || ys[i] === null) continue;
+        box.w = Math.min(box.w, xs[i]);
+        box.e = Math.max(box.e, xs[i]);
+        box.s = Math.min(box.s, ys[i]);
+        box.n = Math.max(box.n, ys[i]);
+      }
+    });
+    return out;
+  };
+  MAP_MODE.boundsLl = boxes((data.figures || {}).map_tiles, true);
+  MAP_MODE.boundsPx = boxes(data.figures.map, false);
+  const farm = {w: Infinity, s: Infinity, e: -Infinity, n: -Infinity};
+  Object.keys(MAP_MODE.boundsLl).forEach(id => {
+    const box = MAP_MODE.boundsLl[id];
+    farm.w = Math.min(farm.w, box.w);
+    farm.s = Math.min(farm.s, box.s);
+    farm.e = Math.max(farm.e, box.e);
+    farm.n = Math.max(farm.n, box.n);
+  });
+  MAP_MODE.farm = Number.isFinite(farm.w) ? farm : null;
+}
+
+/* Heights: a phone gets a map it can still see the fields on, and the tile map
+   takes its height from the card width so it never letterboxes. */
+function mapHeight() {
+  const el = document.getElementById("map");
+  const width = (el && el.clientWidth) || 0;
+  return Math.round(Math.max(300, Math.min(620, width * 0.55)));
+}
+
+function sizeTileMap() {
+  const el = document.getElementById("map");
+  if (!el || !el._fullLayout) return;
+  const update = {};
+  const height = mapHeight();
+  if (Math.abs((el._fullLayout.height || 0) - height) > 1) update.height = height;
+  if (el.clientWidth > 0 && Math.abs((el._fullLayout.width || 0) - el.clientWidth) > 1) {
+    update.width = el.clientWidth;
+  }
+  if (Object.keys(update).length) {
+    return Plotly.relayout(el, update).then(positionMapLabels).catch(() => {});
+  }
+  return Promise.resolve();
+}
+
+function sameRange(a, b) {
+  if (!a || !b || a.length !== 2 || b.length !== 2) return false;
+  const tolerance = Math.max(1e-9, Math.abs(b[1] - b[0]) * 1e-6);
+  return Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance;
+}
+
+/* The designed view of the embedded mosaic, re-derived when the card width
+   changes. Once the user has zoomed, their ranges win — only the height is
+   re-derived, so the imagery never stretches. "Has the user zoomed" is read
+   from the live ranges rather than a flag: a wheel zoom does not emit the
+   relayout event a flag would have to hang on. */
 function fitMap(divId, key, figure) {
   const el = document.getElementById(divId);
   const geometry = mapGeometry(key, figure);
   if (!el || !el._fullLayout || !geometry) return;
   const fl = el._fullLayout;
   if (!fl.xaxis || !fl.xaxis._length) return;
-  const height = Math.round(fl.xaxis._length * (geometry.y[1] - geometry.y[0])
-                            / (geometry.x[1] - geometry.x[0]));
+  const zoomed = !sameRange(fl.xaxis.range, geometry.x)
+    || !sameRange(fl.yaxis.range, geometry.y);
+  const xr = zoomed && fl.xaxis.range ? fl.xaxis.range : geometry.x;
+  const yr = zoomed && fl.yaxis.range ? fl.yaxis.range : geometry.y;
+  if (!xr || !yr || !xr.length || !yr.length) return;
+  const height = Math.round(fl.xaxis._length * (yr[1] - yr[0]) / (xr[1] - xr[0]));
   if (!height || height < 140) return;
-  const update = {height: height, "xaxis.range": geometry.x, "yaxis.range": geometry.y};
+  const update = {height: height};
+  if (!zoomed) {
+    // Copies: Plotly adopts and mutates the arrays it is given, and the
+    // designed range has to survive for the next reset.
+    update["xaxis.range"] = geometry.x.slice();
+    update["yaxis.range"] = geometry.y.slice();
+  }
   if (narrow()) {
     if (el.dataset.fitted !== "1" && geometry.annotations.length) {
-      // A phone map is ~250 px wide. The bottom-left caption ("Regional view…",
-      // or the field's acreage line) collides with the imagery credit, so drop
-      // it — the section heading and the drill-down header already say it — and
-      // keep the credit and the north arrow.
+      // A phone map is ~350 px wide. The bottom-left caption ("Regional view…")
+      // collides with the imagery credit, so drop it — the section heading
+      // already says it — and keep the credit and the north arrow.
       update.annotations = geometry.annotations
         .filter(note => !((note.x || 0) < 0.5 && (note.y || 0) < 0.2))
         .map(note => Object.assign({}, note, {
@@ -434,9 +637,418 @@ function fitMap(divId, key, figure) {
     update.annotations = geometry.annotations;
     el.dataset.fitted = "";
   }
-  if (Math.abs((fl.height || 0) - height) > 1 || update.annotations) {
+  const annotationsChanged = !!update.annotations;
+  if (Math.abs((fl.height || 0) - height) > 1 || annotationsChanged || !zoomed) {
     Plotly.relayout(el, update);
   }
+}
+
+/* ------------------------------------------------------------------ camera */
+
+function farmCamera(bounds, padding) {
+  const map = mapInstance();
+  if (!map || !bounds) return null;
+  try {
+    return map.cameraForBounds([[bounds.w, bounds.s], [bounds.e, bounds.n]], {padding: padding});
+  } catch (error) {
+    return null;
+  }
+}
+
+function fitFarmView() {
+  const camera = farmCamera(MAP_MODE.farm, 26);
+  const el = document.getElementById("map");
+  if (!camera || !camera.center || !el) return;
+  Plotly.relayout(el, {
+    "map.center": {lon: camera.center.lng, lat: camera.center.lat},
+    "map.zoom": camera.zoom,
+  });
+}
+
+/* Static ranges that frame one field with the box's own aspect, so
+   scaleanchor has nothing left to expand. */
+function staticFieldRanges(box) {
+  const el = document.getElementById("map");
+  const fl = el && el._fullLayout;
+  if (!fl || !fl.xaxis || !fl.yaxis) return null;
+  const ratio = (fl.xaxis._length || 1) / (fl.yaxis._length || 1);
+  let x0 = box.w, x1 = box.e, y0 = box.s, y1 = box.n;
+  const padX = Math.max((x1 - x0) * 0.14, 70);
+  const padY = Math.max((y1 - y0) * 0.14, 70);
+  x0 -= padX; x1 += padX; y0 -= padY; y1 += padY;
+  const spanX = x1 - x0, spanY = y1 - y0;
+  if (spanX / spanY > ratio) {
+    const mid = (y0 + y1) / 2, half = spanX / ratio / 2;
+    y0 = mid - half; y1 = mid + half;
+  } else {
+    const mid = (x0 + x1) / 2, half = spanY * ratio / 2;
+    x0 = mid - half; x1 = mid + half;
+  }
+  return {x: [x0, x1], y: [y0, y1]};
+}
+
+function setStaticRanges(x, y) {
+  const el = document.getElementById("map");
+  if (!el) return null;
+  return Plotly.relayout(el, {"xaxis.range": x.slice(), "yaxis.range": y.slice()});
+}
+
+/* Plotly's uirevision keeps the map instance across a year change, but it also
+   re-derives the zoom from the new figure's boxes, which nudged the camera by
+   a third of a zoom level on every redraw. Reading the camera before the draw
+   and putting it back afterwards is exact, and costs one relayout. */
+function restoreCamera(camera) {
+  const el = document.getElementById("map");
+  const layout = el && el._fullLayout && el._fullLayout.map;
+  if (!camera || !layout || !layout.center) return;
+  const moved = Math.abs((layout.zoom || 0) - camera.zoom) > 0.005
+    || Math.abs(layout.center.lon - camera.center.lon) > 1e-6
+    || Math.abs(layout.center.lat - camera.center.lat) > 1e-6;
+  if (moved) Plotly.relayout(el, {"map.zoom": camera.zoom, "map.center": camera.center});
+}
+
+/* One field in view, or the whole farm. Called from the dropdown, a table row,
+   and a polygon click, so all three behave the same way. */
+function zoomToField(fieldId) {
+  const el = document.getElementById("map");
+  if (!el || !el._fullLayout) return;
+  if (!fieldId) {
+    resetMapView();
+    return;
+  }
+  if (MAP_MODE.name === "tiles") {
+    const box = MAP_MODE.boundsLl[fieldId];
+    if (!box) return;
+    const camera = farmCamera(box, 40);
+    if (!camera || !camera.center) return;
+    Plotly.relayout(el, {
+      "map.center": {lon: camera.center.lng, lat: camera.center.lat},
+      "map.zoom": camera.zoom,
+    });
+    return;
+  }
+  const box = MAP_MODE.boundsPx[fieldId];
+  const ranges = box ? staticFieldRanges(box) : null;
+  if (ranges) setStaticRanges(ranges.x, ranges.y);
+}
+
+function mapZoomStep(delta) {
+  const el = document.getElementById("map");
+  if (!el || !el._fullLayout) return;
+  if (MAP_MODE.name === "tiles") {
+    const zoom = Number((el._fullLayout.map || {}).zoom);
+    if (!Number.isFinite(zoom)) return;
+    Plotly.relayout(el, {"map.zoom": Math.max(2, Math.min(19, zoom + delta))});
+    return;
+  }
+  const fl = el._fullLayout;
+  if (!fl.xaxis || !fl.xaxis.range || !fl.yaxis.range) return;
+  const xr = fl.xaxis.range.slice(), yr = fl.yaxis.range.slice();
+  const factor = delta > 0 ? 0.5 : 2;
+  const cx = (xr[0] + xr[1]) / 2, cy = (yr[0] + yr[1]) / 2;
+  setStaticRanges(
+    [cx - (cx - xr[0]) * factor, cx + (xr[1] - cx) * factor],
+    [cy - (cy - yr[0]) * factor, cy + (yr[1] - cy) * factor],
+  );
+}
+
+function resetMapView() {
+  if (MAP_MODE.name === "tiles") {
+    fitFarmView();
+    return;
+  }
+  const figure = (block() && block().figures.map) || null;
+  const key = "map:" + STATE.year;
+  const geometry = mapGeometry(key, figure);
+  if (!geometry) return;
+  setStaticRanges(geometry.x, geometry.y);
+  const el = document.getElementById("map");
+  el.dataset.fitted = "";
+  fitMap("map", key, figure);
+}
+
+/* ------------------------------------------------------- hit test, tooltip */
+
+/* MapLibre owns the pointer, so Plotly never emits hover or click for a map
+   trace. Hit-testing the polygons the traces already carry is the honest way
+   to keep click-to-select, and it costs one ray cast per field. */
+function pointInRing(x, y, xs, ys) {
+  let inside = false;
+  for (let i = 0, j = xs.length - 1; i < xs.length; j = i, i += 1) {
+    const xi = xs[i], yi = ys[i], xj = xs[j], yj = ys[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/* The embedded mosaic is a cartesian plot, but Plotly only hovers a scatter
+   trace's points or outline — not the inside of a filled polygon — so the same
+   ray cast serves it, in projected metres instead of degrees. */
+function fieldAtPixel(el, clientX, clientY) {
+  const fl = el && el._fullLayout;
+  if (!fl || !fl.xaxis || !fl.xaxis.p2c || !fl.yaxis || !fl.yaxis.p2c) return null;
+  const rect = el.getBoundingClientRect();
+  const x = fl.xaxis.p2c(clientX - rect.left - fl.xaxis._offset);
+  const y = fl.yaxis.p2c(clientY - rect.top - fl.yaxis._offset);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const traces = el.data || [];
+  for (let index = 0; index < traces.length; index += 1) {
+    const trace = traces[index];
+    const id = trace.ids && trace.ids.length ? trace.ids[0] : null;
+    if (!id || !trace.x || !trace.y) continue;
+    if (pointInRing(x, y, trace.x, trace.y)) return id;
+  }
+  return null;
+}
+
+function fieldAtLonLat(lon, lat) {
+  const el = document.getElementById("map");
+  const traces = (el && el.data) || [];
+  for (let index = 0; index < traces.length; index += 1) {
+    const trace = traces[index];
+    const id = trace.ids && trace.ids.length ? trace.ids[0] : null;
+    if (!id || !trace.lon || !trace.lat) continue;
+    if (pointInRing(lon, lat, trace.lon, trace.lat)) return id;
+  }
+  return null;
+}
+
+function hideMapTip() {
+  const tip = document.getElementById("map-tip");
+  if (tip) tip.hidden = true;
+}
+
+/* x and y are relative to the map shell, so the tooltip follows the cursor
+   inside its own card instead of escaping into the page. */
+function showMapTip(fieldId, x, y) {
+  const tip = document.getElementById("map-tip");
+  const shell = document.getElementById("map-shell");
+  if (!tip || !shell) return;
+  if (!fieldId) { tip.hidden = true; return; }
+  const html = (MAP_BASE && MAP_BASE.hoverById && MAP_BASE.hoverById[fieldId])
+    || `<b>${esc(fieldId)}</b>`;
+  tip.innerHTML = html;
+  tip.hidden = false;
+  const width = tip.offsetWidth, height = tip.offsetHeight;
+  let left = x + 14, top = y + 14;
+  if (left + width > shell.clientWidth - 6) left = Math.max(6, x - width - 14);
+  if (top + height > shell.clientHeight - 6) top = Math.max(6, y - height - 14);
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+/* ---------------------------------------------------------------- labels */
+
+function clearMapLabels() {
+  const layer = document.getElementById("map-labels");
+  if (layer) layer.innerHTML = "";
+  MAP_MODE.labels = [];
+}
+
+function buildMapLabels() {
+  clearMapLabels();
+  const layer = document.getElementById("map-labels");
+  const el = document.getElementById("map");
+  if (!layer || !el || MAP_MODE.name !== "tiles") return;
+  const seen = {};
+  (el.data || []).forEach(trace => {
+    const id = trace.ids && trace.ids.length ? trace.ids[0] : null;
+    if (!id || seen[id] || !trace.lon || !trace.lon.length) return;
+    seen[id] = true;
+    let west = Infinity, east = -Infinity, north = -Infinity;
+    for (let i = 0; i < trace.lon.length; i += 1) {
+      if (trace.lon[i] === null || trace.lat[i] === null) continue;
+      west = Math.min(west, trace.lon[i]);
+      east = Math.max(east, trace.lon[i]);
+      north = Math.max(north, trace.lat[i]);
+    }
+    if (!Number.isFinite(west)) return;
+    const span = document.createElement("span");
+    span.textContent = id;
+    span.hidden = true;
+    layer.appendChild(span);
+    MAP_MODE.labels.push({el: span, lon: (west + east) / 2, lat: north});
+  });
+  positionMapLabels();
+}
+
+function positionMapLabels() {
+  const map = mapInstance();
+  if (!map || !MAP_MODE.labels.length) return;
+  MAP_MODE.labels.forEach(item => {
+    try {
+      const point = map.project([item.lon, item.lat]);
+      item.el.style.left = `${Math.round(point.x)}px`;
+      item.el.style.top = `${Math.round(point.y)}px`;
+    } catch (error) { /* map not laid out yet */ }
+    item.el.hidden = true;
+  });
+  // Ten short labels over a county: a greedy first pass that skips anything
+  // overlapping an already-placed label keeps them readable without a layout
+  // engine, and the zoomed-in view shows only the fields in frame.
+  const placed = [];
+  MAP_MODE.labels.forEach(item => {
+    const left = parseFloat(item.el.style.left);
+    const top = parseFloat(item.el.style.top);
+    if (!Number.isFinite(left) || !Number.isFinite(top)) return;
+    const width = item.el.offsetWidth || 54;
+    const box = {x0: left - width / 2, x1: left + width / 2, y0: top - 13, y1: top};
+    if (box.x1 < 0 || box.x0 > (map.getCanvas().clientWidth || 0)) return;
+    if (box.y1 < 0 || box.y0 > (map.getCanvas().clientHeight || 0)) return;
+    if (placed.some(other => !(box.x1 < other.x0 || box.x0 > other.x1
+                               || box.y1 < other.y0 || box.y0 > other.y1))) return;
+    placed.push(box);
+    item.el.hidden = false;
+  });
+}
+
+function wireStaticMap() {
+  const el = document.getElementById("map");
+  if (!el || el.__farmWired) return;
+  el.__farmWired = true;
+  let pressed = null;
+  el.addEventListener("mousedown", event => {
+    pressed = {x: event.clientX, y: event.clientY};
+    hideMapTip();
+  });
+  // Plotly's drag layer stops the mouseup from bubbling back to this div, so
+  // the pick hangs on the click it still emits — with a movement guard,
+  // because a pan or a box zoom ends in a click at the release point too.
+  el.addEventListener("click", event => {
+    const from = pressed;
+    pressed = null;
+    const moved = from ? Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) : 0;
+    if (moved > 6) return;
+    const id = fieldAtPixel(el, event.clientX, event.clientY);
+    if (id) setField(id, {scroll: false});
+  });
+  el.addEventListener("mousemove", event => {
+    if (pressed) return;
+    const id = fieldAtPixel(el, event.clientX, event.clientY);
+    el.style.cursor = id ? "pointer" : "";
+    if (!id) { hideMapTip(); return; }
+    const rect = el.getBoundingClientRect();
+    showMapTip(id, event.clientX - rect.left, event.clientY - rect.top);
+  });
+  el.addEventListener("mouseleave", () => {
+    hideMapTip();
+    el.style.cursor = "";
+  });
+}
+
+/* --------------------------------------------------------------- gestures */
+
+/* MapLibre's attribution control is an overlay: on a 340 px map it wraps to two
+   lines and covers the southern fields. The provider's credit is a licence
+   term, not decoration, so it moves to a caption directly under the map where
+   it is always readable and can never hide data. */
+function moveAttributionToCaption(map) {
+  (map._controls || []).slice().forEach(control => {
+    const container = control && control._container;
+    if (container && container.className && String(container.className).indexOf("maplibregl-ctrl-attrib") >= 0) {
+      try { map.removeControl(control); } catch (error) { container.remove(); }
+      if (container.parentNode) container.remove();
+    }
+  });
+  const style = map.getStyle && map.getStyle();
+  const source = style && style.sources && style.sources.esri;
+  const credit = document.getElementById("map-credit");
+  if (credit && source && source.attribution) {
+    credit.hidden = false;
+    credit.textContent = `${source.attribution}. Tiles stream from Esri World Imagery.`;
+  }
+}
+
+function wireTileMap() {
+  const map = mapInstance();
+  if (!map || map.__farmWired) return;
+  map.__farmWired = true;
+  moveAttributionToCaption(map);
+
+  // On a phone one finger has to scroll the page. MapLibre's cooperative mode
+  // asks for two, and draws its own prompt when someone tries one.
+  if (narrow() || window.matchMedia("(any-pointer: coarse)").matches) {
+    try {
+      map.cooperativeGestures.enable();
+      const hint = document.getElementById("map-hint");
+      if (hint) {
+        hint.hidden = false;
+        hint.textContent = "Two fingers to move and zoom the map; one finger scrolls the page. "
+          + "The buttons zoom in, zoom out, and fit every field.";
+      }
+    } catch (error) { /* older MapLibre: plain gestures still work */ }
+  }
+
+  map.on("click", event => {
+    const id = fieldAtLonLat(event.lngLat.lng, event.lngLat.lat);
+    hideMapTip();
+    // Selecting from the map zooms but does not scroll: the user is looking at
+    // the map, and the zoom is the feedback.
+    if (id) setField(id, {scroll: false});
+  });
+  map.on("mousemove", event => {
+    const id = fieldAtLonLat(event.lngLat.lng, event.lngLat.lat);
+    map.getCanvas().style.cursor = id ? "pointer" : "";
+    if (!id) { hideMapTip(); return; }
+    const point = map.project(event.lngLat);
+    showMapTip(id, point.x, point.y);
+  });
+  map.on("mouseout", hideMapTip);
+  map.on("move", positionMapLabels);
+  map.on("zoom", positionMapLabels);
+  map.on("resize", positionMapLabels);
+}
+
+/* One tile is enough to know whether the imagery is reachable. Done after the
+   first paint, in parallel, so a working map is never delayed by the check. */
+function tileTemplate() {
+  const data = PAYLOAD.years[YEARS[0]] || {};
+  const figure = (data.figures || {}).map_tiles;
+  const style = figure && figure.layout && figure.layout.map && figure.layout.map.style;
+  const source = style && style.sources && style.sources.esri;
+  return source && source.tiles && source.tiles[0] ? source.tiles[0] : null;
+}
+
+function tileUrlAt(template, lon, lat, zoom) {
+  const span = Math.pow(2, zoom);
+  const x = Math.floor((lon + 180) / 360 * span);
+  const radians = lat * Math.PI / 180;
+  const y = Math.floor((1 - Math.log(Math.tan(radians) + 1 / Math.cos(radians)) / Math.PI) / 2 * span);
+  return template
+    .replace("{z}", zoom)
+    .replace("{x}", Math.max(0, Math.min(span - 1, x)))
+    .replace("{y}", Math.max(0, Math.min(span - 1, y)));
+}
+
+function probeTileAccess() {
+  const template = tileTemplate();
+  const farm = MAP_MODE.farm;
+  if (!template || !farm) return Promise.resolve(false);
+  const url = tileUrlAt(template, (farm.w + farm.e) / 2, (farm.s + farm.n) / 2, 13);
+  return new Promise(resolve => {
+    const image = new Image();
+    let settled = false;
+    const done = value => { if (!settled) { settled = true; resolve(value); } };
+    const timer = setTimeout(() => done(false), 6000);
+    image.onload = () => { clearTimeout(timer); done(true); };
+    image.onerror = () => { clearTimeout(timer); done(false); };
+    image.referrerPolicy = "no-referrer";
+    image.src = url;
+  });
+}
+
+function fallBackToStatic() {
+  MAP_MODE.name = "static";
+  MAP_MODE.fitted = false;
+  MAP_MODE.drawn = false;
+  const note = document.getElementById("map-offline");
+  if (note) {
+    note.hidden = false;
+    note.textContent = "The imagery tiles could not be reached, so the map shows the basemap "
+      + "embedded at build time. Zoom, pan, and Reset view all still work on it; zooming in "
+      + "magnifies that mosaic rather than fetching sharper imagery.";
+  }
+  if (STATE.year !== null) render(STATE.year);
 }
 
 // Titles, title wrapping and marker sizes are captured before the first
@@ -529,7 +1141,11 @@ function adaptFigures() {
     }
   }
 
-  fitMap("map", "map:" + STATE.year, block().figures.map);
+  if (MAP_MODE.name === "tiles") {
+    sizeTileMap();
+  } else {
+    fitMap("map", "map:" + STATE.year, block().figures.map);
+  }
   const fieldMap = STATE.field && (PAYLOAD.meta.field_maps || {})[STATE.field];
   if (fieldMap) fitMap("detail-map", "detail-map:" + STATE.field, fieldMap);
 }
@@ -559,6 +1175,7 @@ window.addEventListener("resize", () => {
     resizeTimer = null;
     resizePlots();
     adaptFigures();
+    positionMapLabels();
   }, 160);
 });
 
@@ -1064,7 +1681,9 @@ function applyHighlight() {
   const mapEl = document.getElementById("map");
   if (mapEl && mapEl.data && mapEl.data.length) {
     const ids = traceFieldIds("map");
-    const opacity = ids.map(id => !id ? 1 : (!fieldId ? 0.8 : (id === fieldId ? 0.95 : 0.3)));
+    const base = (MAP_BASE && MAP_BASE.baseOpacity) || 0.8;
+    const opacity = ids.map(id => !id ? 1
+      : (!fieldId ? base : (id === fieldId ? Math.min(1, base + 0.18) : 0.3)));
     const width = ids.map(id => !id ? 0 : (!fieldId ? 2.4 : (id === fieldId ? 5 : 1.6)));
     const color = ids.map(id => (!fieldId || id !== fieldId ? "#ffffff" : "#FFD400"));
     Plotly.restyle("map", {opacity: opacity});
@@ -1126,6 +1745,10 @@ function setField(fieldId, options) {
   } else {
     section.hidden = true;
   }
+  // Dropdown, table row, and polygon click all land here, so all three frame
+  // the field the same way. A plain re-render passes zoom: false, because the
+  // camera belongs to the user once they have moved it.
+  if (opts.zoom !== false) zoomToField(STATE.field);
   applyHighlight();
 }
 
@@ -1149,22 +1772,21 @@ let playTimer = null;
    geometry, the satellite mosaic, and the click targets stay put. Capturing the
    delivered styles lets "Season" put the original page back exactly. */
 function captureMapBase(data) {
-  const traces = data.figures.map.data;
+  const traces = activeMapFigure(data).data || [];
   const ids = traces.map(trace => (trace.ids && trace.ids.length) ? trace.ids[0] : null);
-  const colorbarIndex = traces.findIndex(trace => trace.marker && trace.marker.showscale);
-  const bar = colorbarIndex >= 0 ? traces[colorbarIndex].marker : null;
+  const first = traces.find(trace => trace.ids && trace.ids.length);
   MAP_BASE = {
     ids: ids.slice(),
     hover: traces.map(trace => trace.hovertemplate || ""),
     fill: traces.map(trace => trace.fillcolor || "#BDBDBD"),
-    colorbarIndex: colorbarIndex,
-    colorbar: bar ? {
-      cmin: bar.cmin,
-      cmax: bar.cmax,
-      title: (bar.colorbar && bar.colorbar.title && bar.colorbar.title.text) || "Soil score",
-      colorscale: JSON.parse(JSON.stringify(bar.colorscale || [])),
-      tickvals: JSON.parse(JSON.stringify((bar.colorbar && bar.colorbar.tickvals) || [])),
-    } : null,
+    // The tooltip is HTML we own, so a per-field lookup beats re-scanning the
+    // trace list on every mouse move.
+    hoverById: traces.reduce((out, trace, index) => {
+      const id = ids[index];
+      if (id && !out[id]) out[id] = (trace.hovertemplate || "").replace("<extra></extra>", "");
+      return out;
+    }, {}),
+    baseOpacity: (first && typeof first.opacity === "number") ? first.opacity : 0.8,
   };
 }
 
@@ -1186,16 +1808,11 @@ function paintMap(rec) {
   const el = document.getElementById("map");
   if (!el || !el.data || !MAP_BASE) return;
   if (!rec) {
+    MAP_BASE.ids.forEach((id, index) => {
+      if (id) MAP_BASE.hoverById[id] = (MAP_BASE.hover[index] || "").replace("<extra></extra>", "");
+    });
     Plotly.restyle("map", {fillcolor: MAP_BASE.fill, hovertemplate: MAP_BASE.hover});
-    if (MAP_BASE.colorbarIndex >= 0 && MAP_BASE.colorbar) {
-      Plotly.restyle("map", {
-        "marker.cmin": [MAP_BASE.colorbar.cmin],
-        "marker.cmax": [MAP_BASE.colorbar.cmax],
-        "marker.colorbar.title.text": [MAP_BASE.colorbar.title],
-        "marker.colorscale": [MAP_BASE.colorbar.colorscale],
-        "marker.colorbar.tickvals": [MAP_BASE.colorbar.tickvals],
-      }, [MAP_BASE.colorbarIndex]);
-    }
+    updateMapLegend(null);
     return;
   }
   const fill = MAP_BASE.ids.map((id, index) => {
@@ -1204,16 +1821,12 @@ function paintMap(rec) {
     return ndviColor(item ? item.value : null);
   });
   const hover = MAP_BASE.ids.map((id, index) => (id ? monthlyHover(id, rec) : MAP_BASE.hover[index]));
+  // The tile map has no Plotly hover, so the tooltip reads this map instead.
+  MAP_BASE.ids.forEach((id, index) => {
+    if (id) MAP_BASE.hoverById[id] = String(hover[index]).replace("<extra></extra>", "");
+  });
   Plotly.restyle("map", {fillcolor: fill, hovertemplate: hover});
-  if (MAP_BASE.colorbarIndex >= 0) {
-    Plotly.restyle("map", {
-      "marker.cmin": [0.1],
-      "marker.cmax": [0.9],
-      "marker.colorbar.title.text": ["Monthly NDVI"],
-      "marker.colorscale": [NDVI_SCALE],
-      "marker.colorbar.tickvals": [NDVI_TICKS],
-    }, [MAP_BASE.colorbarIndex]);
-  }
+  updateMapLegend(rec);
 }
 
 function bandForMonths(rec) {
@@ -1310,14 +1923,40 @@ function render(year) {
   const data = PAYLOAD.years[year];
   if (!data) return;
   STATE.year = Number(year);
-  const opts = {responsive: true, displayModeBar: false};
-  mapGeometry("map:" + year, data.figures.map);
-  const mapLayout = Object.assign({}, data.figures.map.layout);
-  const baseImages = PAYLOAD.meta.basemap_images || [];
+  const tiles = MAP_MODE.name === "tiles" && !!data.figures.map_tiles;
+  const figure = tiles ? data.figures.map_tiles : data.figures.map;
+  // Plotly turns MapLibre's own scroll handler off and zooms the camera from
+  // its wheel listener, so the flag has to stay on for the tile map too —
+  // without it the map simply refuses to zoom with a wheel or trackpad.
+  const opts = {responsive: true, displayModeBar: false, scrollZoom: true};
+  if (!tiles) mapGeometry("map:" + year, figure);
+  const mapLayout = Object.assign({}, figure.layout);
+  const baseImages = tiles ? [] : (PAYLOAD.meta.basemap_images || []);
   if (baseImages.length) mapLayout.images = baseImages;
   const mapEl = document.getElementById("map");
   mapEl.dataset.fitted = "";
-  const drawn = [Plotly.react("map", data.figures.map.data, mapLayout, opts)];
+  const camera = (tiles && mapEl._fullLayout && mapEl._fullLayout.map
+                  && mapEl._fullLayout.map.center)
+    ? {zoom: mapEl._fullLayout.map.zoom,
+       center: {lon: mapEl._fullLayout.map.center.lon, lat: mapEl._fullLayout.map.center.lat}}
+    : null;
+  if (tiles) {
+    // Draw at the size the card actually is. Reacting at the designed 780 px
+    // and shrinking afterwards makes Plotly "preserve the bounds" twice, which
+    // quietly inflated the zoom by ~0.35 every crop-year change.
+    mapLayout.height = mapHeight();
+    if (mapEl.clientWidth > 0) mapLayout.width = mapEl.clientWidth;
+  }
+  let mapDraw;
+  if (tiles && !MAP_MODE.drawn) {
+    MAP_MODE.drawn = true;
+    mapDraw = Plotly.newPlot("map", [], mapLayout, opts)
+      .then(() => styleReady(mapInstance()))
+      .then(() => Plotly.react("map", figure.data, mapLayout, opts));
+  } else {
+    mapDraw = Plotly.react("map", figure.data, mapLayout, opts);
+  }
+  const drawn = [mapDraw];
   drawn.push(Plotly.react("ndvi", data.figures.ndvi.data, data.figures.ndvi.layout, opts));
   drawn.push(Plotly.react("scatter", data.figures.scatter.data, data.figures.scatter.layout, opts));
   drawn.push(Plotly.react("weather", data.figures.weather.data, data.figures.weather.layout, opts));
@@ -1327,8 +1966,28 @@ function render(year) {
   } else {
     clearPlot("monthly-ndvi", "No monthly NDVI is available for this year.");
   }
-  Promise.all(drawn).then(adaptFigures).catch(adaptFigures);
+  // captureMapBase reads the payload, not the DOM, and applyMonth() below
+  // needs it, so it cannot wait for the draw.
   captureMapBase(data);
+  captureMapBounds(data);
+  const ready = Promise.all(drawn).then(() => {
+    if (tiles) {
+      wireTileMap();
+      buildMapLabels();
+      restoreCamera(camera);
+      // The height has to be final before the farm is fitted: fitting a 780 px
+      // tall box and then shrinking it to 620 clips the northern fields.
+      sizeTileMap().then(() => {
+        if (!MAP_MODE.fitted) { MAP_MODE.fitted = true; fitFarmView(); }
+      });
+    } else {
+      clearMapLabels();
+      hideMapTip();
+      wireStaticMap();
+      fitMap("map", "map:" + year, figure);
+    }
+    adaptFigures();
+  }).catch(adaptFigures);
   renderKpis(data, null);
   renderFindings(data);
   renderSoil(data);
@@ -1336,12 +1995,16 @@ function render(year) {
   renderGaps(data);
   document.getElementById("year-note").textContent =
     `${data.kpis.field_count} fields · ${fmt(data.kpis.acres, 0)} ac`;
-  setField(STATE.field, {scroll: false});
+  setField(STATE.field, { scroll: false, zoom: false });
   applyMonth();
+  return ready;
 }
 
 (function init() {
   const meta = PAYLOAD.meta;
+  // Chosen before the first draw: the figure, the gestures, and whether the
+  // wheel belongs to Plotly or to MapLibre all follow from it.
+  MAP_MODE.name = initialMapMode();
   document.getElementById("subtitle").textContent =
     `${meta.grower} · ${meta.farm} · ${meta.field_count} fields`;
 
@@ -1402,6 +2065,10 @@ function render(year) {
     if (row) setYear(row.dataset.year);
   });
 
+  document.getElementById("map-zoom-in").addEventListener("click", () => mapZoomStep(1));
+  document.getElementById("map-zoom-out").addEventListener("click", () => mapZoomStep(-1));
+  document.getElementById("map-reset").addEventListener("click", resetMapView);
+
   document.getElementById("sources").innerHTML =
     `<b>Sources:</b> ${meta.sources.map(esc).join("; ")}. Generated ${esc(meta.generated_at)}.`;
   document.getElementById("method-note").textContent =
@@ -1415,9 +2082,17 @@ function render(year) {
     "month's own clear scenes (grey = none), fields to watch use only scenes and weather through " +
     "that date, and rain, GDD, and hot days are cumulative to date. NDVI depends on cloud-free " +
     "satellite passes, so a month can be missing or represented by a single late pass. " +
-    "The satellite basemaps are Esri World Imagery mosaics embedded at build time; " +
-    "this page needs no network access.";
-  render(yearSelect.value);
+    "The field map streams Esri World Imagery tiles, so its imagery sharpens as you zoom. " +
+    "When the tiles cannot be reached — offline, or a copy opened straight from a file — the " +
+    "same fields are drawn over a mosaic embedded at build time, which still zooms and pans " +
+    "but magnifies a fixed image. Labels, hover, and click-to-select are the page's own: " +
+    "MapLibre draws the polygons, so Plotly never sees the pointer on them.";
+  render(yearSelect.value).then(() => {
+    // One tile decides it. Offline, or behind a proxy that eats the imagery,
+    // the page switches to the embedded mosaic instead of showing a blank map.
+    if (MAP_MODE.name !== "tiles") return;
+    return probeTileAccess().then(ok => { if (!ok) fallBackToStatic(); });
+  });
 })();
 </script>
 </body>

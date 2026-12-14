@@ -752,6 +752,89 @@ def test_payload_and_html_are_self_contained(tmp_path: Path):
     assert "Plotly.react" in document
 
 
+def test_map_offers_live_imagery_with_the_embedded_fallback(tmp_path: Path, monkeypatch):
+    """The field map is a tile map when it can reach the imagery, and the mosaic
+    embedded at build time when it cannot. Both draw the same fields."""
+    grower = _grower(tmp_path)
+    # This module runs with the basemap switched off; this test is the one that
+    # checks what the page does when the mosaic is there.
+    monkeypatch.delenv("GROWER_DASHBOARD_SKIP_BASEMAP", raising=False)
+    # The fixture tree has no network, so stand in for the build-time mosaic.
+    monkeypatch.setattr(
+        dashboard,
+        "fetch_basemap",
+        lambda *args, **kwargs: {
+            "data_uri": "data:image/jpeg;base64,AAAA",
+            "extent": (-10_500_000.0, 5_300_000.0, -10_400_000.0, 5_390_000.0),
+        },
+    )
+    payload = build_payload(grower, (2023,))
+    figures = payload["years"]["2023"]["figures"]
+
+    tiles = figures["map_tiles"]
+    assert tiles["data"][0]["type"] == "scattermap"
+    assert tiles["data"][0]["fill"] == "toself"
+    # Fields are drawn in degrees, closed, with one click id per vertex.
+    assert len(tiles["data"][0]["lon"]) == len(tiles["data"][0]["lat"])
+    assert tiles["data"][0]["lon"][0] == tiles["data"][0]["lon"][-1]
+    assert set(tiles["data"][0]["ids"]) == {"test-csb-1"}
+    assert "xaxis" not in tiles["layout"]
+    assert tiles["layout"]["hovermode"] is False  # the page draws its own tooltip
+    assert tiles["layout"]["map"]["uirevision"]  # the camera survives a year change
+
+    source = tiles["layout"]["map"]["style"]["sources"]["esri"]
+    assert "World_Imagery" in source["tiles"][0]
+    assert "Esri" in source["attribution"]
+    # The scale is a legend under the map, not a colorbar inside it: a Plotly
+    # colorbar reserves ~100 px of map width, which on a phone left ~240 px of
+    # imagery for a map whose whole point is looking at imagery.
+    assert not any(trace.get("marker", {}).get("showscale") for trace in tiles["data"])
+
+    static = figures["map"]
+    assert static["data"][0]["type"] == "scatter"
+    # A scatter trace hovers its points, not the inside of a filled area, so
+    # without this a click only lands on the field outline.
+    assert static["data"][0]["hoveron"] == "fills"
+    assert static["layout"]["xaxis"]["range"]
+    images = payload["meta"]["basemap_images"]
+    assert images and images[0]["source"].startswith("data:image/jpeg;base64,")
+    assert images[0]["sizex"] > 0 and images[0]["sizey"] > 0
+
+
+def test_html_wires_the_interactive_map(tmp_path: Path):
+    grower = _grower(tmp_path)
+    payload = build_payload(grower, (2023,))
+    document = write_dashboard(payload, tmp_path / "m.html", "Test").read_text(encoding="utf-8")
+
+    for marker in (
+        'id="map-zoom-in"', 'id="map-zoom-out"', 'id="map-reset"',
+        'aria-label="Zoom in"', 'aria-label="Zoom out"',
+        'aria-label="Reset view to every field"',
+        'id="map-labels"', 'id="map-tip"', 'id="map-legend"',
+        'id="map-credit"', 'id="map-hint"', 'id="map-offline"',
+    ):
+        assert marker in document
+    # The mode is chosen before the first draw, and a file:// copy always falls
+    # back: MapLibre's GeoJSON worker never runs on a file origin, so the raster
+    # would paint and the fields would silently vanish.
+    assert "function initialMapMode" in document
+    assert 'location.protocol === "file:"' in document
+    assert "function probeTileAccess" in document
+    assert "function fallBackToStatic" in document
+    assert document.index("function probeTileAccess") < document.index("function fallBackToStatic")
+    # Interaction that Plotly cannot provide on a map trace.
+    assert "function wireTileMap" in document
+    assert "cooperativeGestures.enable()" in document
+    assert "function fieldAtLonLat" in document and "function fieldAtPixel" in document
+    assert "function zoomToField" in document and "function resetMapView" in document
+    assert "cameraForBounds" in document
+    # The map is drawn at the size of its card: reacting at the design height
+    # and shrinking afterwards quietly inflated the zoom on every year change.
+    assert "mapLayout.height = mapHeight()" in document
+    # Plotly turns MapLibre's own wheel handler off and zooms the camera itself.
+    assert "scrollZoom: true" in document
+
+
 # ------------------------------------------------------------------ publish
 
 
@@ -1039,3 +1122,7 @@ def test_render_carries_the_mobile_layout(tmp_path: Path):
     assert "function fitMap(" in document and "function adaptFigures()" in document
     assert document.count("chartHeight(") >= 8
     assert 'window.addEventListener("resize"' in document
+    # Map controls are thumb-sized on a phone, and the legend is a hyphen of
+    # CSS rather than a Plotly colorbar that would eat a third of the width.
+    assert "#map-reset { height: 34px;" in document
+    assert ".map-legend-bar { width: 104px; }" in document

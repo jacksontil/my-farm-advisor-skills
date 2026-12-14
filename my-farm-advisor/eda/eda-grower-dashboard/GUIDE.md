@@ -24,7 +24,8 @@ Sections, in page order:
 2. KPI row: field count, acres, mean peak NDVI, mean Mar-Nov rainfall, mean
    soil score (each average shows its n);
 3. field map on Esri satellite imagery, coloured by soil score (or by the
-   selected month's NDVI);
+   selected month's NDVI), with zoom, pan, and a Reset view. Selecting a field
+   zooms to it; `All fields` zooms back out;
 4. field drill-down: hidden until a field is selected, then the field header,
    its season NDVI curve against its own multi-year mean, a field zoom, the
    crop history, the season weather storyline, monthly NDVI/rain/GDD, and soil
@@ -42,9 +43,10 @@ Two dropdowns and a month slider drive the page: crop year (2021-2025), field
 (`All fields` is the farm view), and month (`Season` plus Mar-Nov, with a Play
 button). Clicking a map polygon, an NDVI bar, a scatter point, a monthly-NDVI
 line, or a row in either table selects the field too, and the selection is
-highlighted across every panel. All years, Plotly.js, and the satellite basemaps
-are embedded, so the page needs no network access and no data files at view
-time.
+highlighted across every panel. All years and Plotly.js are embedded, so the
+page needs no data files at view time. The field map streams Esri World Imagery
+tiles when it can; when it cannot it draws the same fields over a mosaic
+embedded at build time, and still zooms, pans, and resets.
 
 It is **not** a field-season storyline (see
 [`../eda-field-season-storyline/GUIDE.md`](../eda-field-season-storyline/GUIDE.md)),
@@ -167,9 +169,10 @@ count they were computed from.
   pipeline requirements.
 - Runtime data: grower boundary, per-field weather, CDL tables or rasters.
   SSURGO and Sentinel are optional but required for the scored panels.
-- Browser: any modern browser; no network access is needed because the Esri
-  basemap mosaic is embedded at build time. Map tiles are fetched once during
-  the build (keyless XYZ).
+- Browser: any modern browser. The main map streams keyless Esri World Imagery
+  tiles at view time, so it needs a network *for sharp imagery*; without one —
+  offline, or a copy opened from `file://` — the page falls back to the mosaic
+  embedded at build time and says so. Plotly.js itself is always embedded.
 
 ## Field drill-down
 
@@ -319,13 +322,17 @@ fails.
   identical weather differ only through NDVI and soil.
 - The soil-NDVI correlation is tested on ten points; a weak `r` means "no clear
   relationship", not proof that soil does not matter.
-- The map is a county-scale regional view with a static basemap: fields stay in
-  their true positions, so widely separated fields appear as small polygons. On
-  a phone the map keeps that aspect and is therefore short, not zoomed in; the
-  dropdown and tables are the reliable way to pick a field there.
-  Hover and the labels identify them; there is no pan or zoom. The drill-down's
-  field zoom is a separate static panel built from the same imagery, which is
-  why it can be sharp without making the regional map interactive.
+- The map is a county-scale regional view: fields stay in their true positions,
+  so widely separated fields appear as small polygons until you zoom. Wheel or
+  trackpad zooms, drag pans, `+`/`-` step the zoom, and `Reset view` fits every
+  field again. On a phone one finger scrolls the page and two fingers move and
+  zoom the map; the hint under it says so.
+- Imagery sharpens as you zoom because the tiles are fetched live. A downloaded
+  copy opened from `file://` cannot run MapLibre's vector layers, so it shows
+  the mosaic embedded at build time: the fields are identical and the map still
+  zooms and pans, but the imagery is fixed and pixelates when magnified. Tiles
+  blocked by a network also fall back, and the page says which one you are
+  looking at.
 - Weather is NASA POWER gridded data at the field centroid; neighbouring fields
   can share one grid cell.
 - SSURGO summaries are area-weighted soil interpretations, not samples.
