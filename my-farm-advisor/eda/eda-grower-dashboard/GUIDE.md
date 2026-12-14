@@ -28,8 +28,10 @@ Sections, in page order:
    zooms to it; `All fields` zooms back out;
 4. field drill-down: hidden until a field is selected, then the field header,
    its season NDVI curve against its own multi-year mean, a field zoom, the
-   crop history, the season weather storyline, monthly NDVI/rain/GDD, and soil
-   components against the farm average;
+   inside-the-field pixel view (10 m NDVI, relative zones, multi-year
+   consistency, soil units, notes, GeoJSON export), the crop history, the
+   season weather storyline, monthly NDVI/rain/GDD, and soil components against
+   the farm average;
 5. fields ranked by peak-season NDVI;
 6. soil score vs peak NDVI with Pearson r;
 7. monthly rainfall, rainfall anomaly, and cumulative GDD against the
@@ -43,10 +45,12 @@ Two dropdowns and a month slider drive the page: crop year (2021-2025), field
 (`All fields` is the farm view), and month (`Season` plus Mar-Nov, with a Play
 button). Clicking a map polygon, an NDVI bar, a scatter point, a monthly-NDVI
 line, or a row in either table selects the field too, and the selection is
-highlighted across every panel. All years and Plotly.js are embedded, so the
-page needs no data files at view time. The field map streams Esri World Imagery
+highlighted across every panel. All years, Plotly.js, and every 10 m
+scene overlay are embedded, so the page never reads a data file: no fetch, no
+API, nothing to break behind a firewall. The field map streams Esri World Imagery
 tiles when it can; when it cannot it draws the same fields over a mosaic
-embedded at build time, and still zooms, pans, and resets.
+embedded at build time, and still zooms, pans, and resets. The pixel view works
+the same way on a downloaded copy, because its imagery is in the file.
 
 It is **not** a field-season storyline (see
 [`../eda-field-season-storyline/GUIDE.md`](../eda-field-season-storyline/GUIDE.md)),
@@ -164,12 +168,12 @@ count they were computed from.
 
 ## Requirements
 
-- Python: `plotly>=6.0`, `pandas`, `numpy`,
-  `rasterio`, `shapely`, `pyproj`. Everything except Plotly is already in the
-  pipeline requirements.
+- Python: `plotly>=6.0`, `pandas`, `numpy`, `scipy`, `rasterio`, `shapely`,
+  `geopandas`, `pyproj`, `Pillow` (WebP support). Everything except Plotly is
+  already in the pipeline requirements.
 - Runtime data: grower boundary, per-field weather, CDL tables or rasters.
   SSURGO and Sentinel are optional but required for the scored panels.
-- Browser: any modern browser. The main map streams keyless Esri World Imagery
+- Browser: any modern browser with a canvas. The main map streams keyless Esri World Imagery
   tiles at view time, so it needs a network *for sharp imagery*; without one —
   offline, or a copy opened from `file://` — the page falls back to the mosaic
   embedded at build time and says so. Plotly.js itself is always embedded.
@@ -185,6 +189,7 @@ and stays hidden while `All fields` is selected, so the farm view is unchanged.
 | Header | Field id, acres, crop, soil score and band, risk and driver, ponding/monitor flag, the reason, and the suggested action |
 | NDVI curve | This year's scene means vs the field's leave-one-out multi-year mean and the farm mean for the year |
 | Field zoom | The field alone on its own embedded satellite mosaic, with a north arrow |
+| Inside the field | The field's own Sentinel-2 NDVI at 10 m pixel by pixel, relative zones, a multi-year consistency layer, SSURGO map units, and notes that compare them |
 | Crop history | CDL crop and peak NDVI per year, 2021-2025 |
 | Season weather | Daily rain, Tmax/Tmin with 32 C and 0 C lines, cumulative GDD, metric chips, threshold events |
 | Monthly strip | The field's own monthly NDVI, rain, and cumulative GDD, with the selected month shaded |
@@ -198,6 +203,58 @@ PNG agree on rain, GDD, and events.
 
 Clicking a crop-history row switches the crop year and keeps the field, which is
 the fast path for "how did this field do the year before?".
+
+## Inside the field
+
+The field average is one number, and a field is not one place. This panel opens
+with the field and answers the other question: which parts of it were strong and
+which were weak.
+
+The map is the field's own Sentinel-2 NDVI at the source 10 m resolution,
+clipped to the boundary and drawn over the satellite image on one fixed grid, so
+a pixel is the same spot in every scene of every year.
+
+| Control | What it does |
+| --- | --- |
+| Scene | Every clear scene of the selected crop year, defaulting to that year's peak. The dropdown prints each scene's field median |
+| NDVI | The scene's pixel NDVI, cloud-masked per pixel, with the legend stating this scene's range and median |
+| Zones | Each pixel against that scene's field median: below 10 %, within 10 %, above 10 %, with acres and means |
+| Multi-year | Each year's peak scene, the same test, counted: weak in 1 to 5 years |
+| Soil units | SSURGO map-unit boundaries clipped to the field, labelled with name, drainage class, and organic matter (on by default) |
+| Export | Downloads the weak cells currently shown as GeoJSON, in lon/lat |
+
+Three habits make the numbers trustworthy and are worth knowing before reading
+the map:
+
+- **Weakness is relative, per scene.** A pixel counts as weak when it is more
+  than 10 % below *that scene's* field median. A uniformly mediocre field
+  therefore reads as uniform, not as half broken, and the comparison does not
+  drift when the whole season is late or dry.
+- **Clouds are masked, not averaged in.** A clouded pixel is a grey veil in the
+  NDVI and zone layers and carries no value; the caption reports what share of
+  the field that was. In the multi-year layer a pixel needs at least three clear
+  years before it is judged at all, and fewer than that is grey.
+- **Persistence is the point.** Weakness in one year is as often weather, a late
+  pass, or a mosaic seam as it is soil. The multi-year layer keeps only the
+  spots that were weak in three or more years, and the notes say how many of how
+  many years and how far below.
+
+The notes read the three layers against each other. They name the zone's
+position and acres, its shortfall and recurrence, and whether the weakness
+concentrates on a soil map unit — that unit's share of persistent weakness
+compared with the field's, not merely how much of the zone the unit covers,
+because a large unit always covers a large zone. Where the overlap means
+nothing, they say so. Every note ends with a suggested action, and the panel
+always closes with the caveat: 10 m pixels, cloud gaps, five years, association
+rather than cause.
+
+`Export weak zones` writes a GeoJSON FeatureCollection in EPSG:4326 with the
+weak cells of the layer you are looking at — the selected scene's below-median
+pixels, or the persistent ones. Adjacent cells are merged into exact rectangles,
+so a variable-rate prescription or a soil-sampling plan follows the grid the
+analysis used rather than a smoothed contour around it. The file names the
+field, the layer, the scene or year span, the threshold, the 10 m cell size, and
+the acres; those acres agree with the table and with the true union area.
 
 ## Month-by-month view
 
@@ -322,6 +379,15 @@ fails.
   identical weather differ only through NDVI and soil.
 - The soil-NDVI correlation is tested on ten points; a weak `r` means "no clear
   relationship", not proof that soil does not matter.
+- The pixel view is one 10 m grid, but Sentinel-2's native sampling is not
+  perfectly aligned between passes, so a real 30 m feature can sit a cell off
+  year to year. The recurrence test smooths each scene with a 3x3 median for
+  that reason; the scene map itself is never smoothed.
+- A 10 m pixel is still a mixture of soil, crop, and row. The panel locates a
+  zone worth walking; it does not replace walking it.
+- Zones smaller than 2 ac are not written as notes, and a soil overlap is not
+  reported as a cause below 6 ac, because at that size any map unit overlaps
+  any zone by chance.
 - The map is a county-scale regional view: fields stay in their true positions,
   so widely separated fields appear as small polygons until you zoom. Wheel or
   trackpad zooms, drag pans, `+`/`-` step the zoom, and `Reset view` fits every

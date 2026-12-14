@@ -51,6 +51,22 @@ Columns used: `avg_om_pct`, `avg_ph`, `total_aws_inches`, `drainage_class`,
 
 A field with none of these is **unscored**, not zero.
 
+The within-field panel additionally reads:
+
+```text
+.../fields/<field>/soil/ssurgo_soil_types.geojson   map-unit polygons (EPSG:4326)
+.../fields/<field>/soil/ssurgo_full.csv             component rows: mukey, compname,
+                                                    comppct_r, drainagecl, hzdept_r,
+                                                    hzdepb_r, om_r, ...
+```
+
+Polygons are clipped to the field, dissolved by `mukey`, and measured with a
+geodesic area — never the Web Mercator plane, which inflates area by
+`1/cos^2(lat)` (88 % at 43 N). Optional `ec_r` / `sodium_r` / `sar_r` style
+columns are read when a state carries them and simply omitted when it does not.
+A field without the GeoJSON still gets every other layer; only the soil overlay
+and its notes are missing.
+
 ## Sentinel NDVI
 
 ```text
@@ -64,6 +80,20 @@ Rules are inherited from `eda-field-season-storyline`:
 - statistics masked to the field polygon;
 - scenes under 35 % usable polygon coverage dropped;
 - peak = maximum scene mean between Jun 1 and Aug 31.
+
+The within-field panel reads the same scene directories, plus the
+`sentinel_<date>_scl.tif` scene classification layer, which the field-level
+numbers do not use:
+
+- NDVI recomputed from red/NIR with the same BOA rule, then resampled onto a
+  fixed 10 m Web Mercator grid per field (nearest neighbour, so a pixel is a
+  measurement rather than an interpolation);
+- SCL classes 3, 8, 9, 10 and 11 (shadow, cloud, thin cirrus, snow) masked per
+  pixel;
+- the outer cell ring dropped from the judged area, because a cell straddling
+  the boundary mixes crop and headland;
+- peak scenes per year are the same peak the field-level panels report, so the
+  two views can never disagree about which scene represents a year.
 
 ## Crop
 

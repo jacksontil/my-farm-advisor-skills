@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import sys
 import tempfile
@@ -37,6 +38,7 @@ from scripts.eda.grower_dashboard import (  # noqa: E402
     dashboard,
     detail,
     findings,
+    fieldpixels,
     monthly,
     qa,
     risk,
@@ -1113,7 +1115,8 @@ def test_render_carries_the_mobile_layout(tmp_path: Path):
     # page to 1024 px in month mode. It has to be allowed to shrink and wrap.
     assert "grid-template-columns: max-content minmax(0, 1fr)" in document
     # Every table scrolls inside its card instead of widening the page.
-    assert document.count('class="table-wrap"') == 5
+    # Five farm-level tables plus the within-field zone table.
+    assert document.count('class="table-wrap"') == 6
     for table_id in ("detail-crop", "detail-soil", "soil-table", "risk-table", "gap-table"):
         assert f'<div class="table-wrap"><table id="{table_id}">' in document
     # The map's designed ranges are captured before Plotly can mutate them, and
@@ -1126,3 +1129,255 @@ def test_render_carries_the_mobile_layout(tmp_path: Path):
     # CSS rather than a Plotly colorbar that would eat a third of the width.
     assert "#map-reset { height: 34px;" in document
     assert ".map-legend-bar { width: 104px; }" in document
+
+
+# ------------------------------------------------------- inside the field
+
+
+def _scene_with_clouds(field_dir: Path, day: str, red: int, nir: int, cloudy: int = 0) -> Path:
+    """A scene whose western half is cloud in the SCL layer."""
+
+    scene = _scene(field_dir, day, red=red, nir=nir)
+    if cloudy:
+        scl = np.zeros((10, 10), dtype="uint8")
+        scl[:, :5] = cloudy
+        _write_tif(scene / f"sentinel_{day}_scl_epsg4326.tif", scl)
+    return scene
+
+
+def _soil_layer_fixture(field_dir: Path) -> None:
+    """Two map units covering the field's west and east halves."""
+
+    middle = (LEFT + RIGHT) / 2
+    features = []
+    for index, (west, east, mukey, name) in enumerate(
+        [
+            (LEFT, middle, "111", "Webster"),
+            (middle, RIGHT, "222", "Clarion"),
+        ]
+    ):
+        features.append(
+            {
+                "type": "Feature",
+                "properties": {"mukey": mukey, "field_id_1": "test-csb-1"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [west, BOTTOM], [east, BOTTOM], [east, TOP], [west, TOP], [west, BOTTOM],
+                    ]],
+                },
+            }
+        )
+    path = field_dir / "soil" / "ssurgo_soil_types.geojson"
+    path.write_text(
+        json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8"
+    )
+    with (field_dir / "soil" / "ssurgo_full.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(
+            ["field_id", "mukey", "compname", "comppct_r", "drainagecl", "hzdept_r", "hzdepb_r",
+             "om_r", "ph1to1h2o_r"]
+        )
+        writer.writerow(["test-csb-1", "111", "WEBSTER", 85, "Poorly drained", 0, 30, 5.0, 6.6])
+        writer.writerow(["test-csb-1", "222", "CLARION", 85, "Well drained", 0, 30, 2.5, 6.9])
+
+
+def test_field_frame_is_ten_metres_on_the_ground():
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [LEFT, BOTTOM], [RIGHT, BOTTOM], [RIGHT, TOP], [LEFT, TOP], [LEFT, BOTTOM],
+        ]],
+    }
+    frame = fieldpixels._frame(geometry)
+    expected = 10.0 / math.cos(math.radians(frame["lat"]))
+    assert frame["px"] == pytest.approx(expected, rel=1e-6)
+    assert 40 < frame["n"] < 200
+    assert frame["cell_acres"] == pytest.approx(100.0 / 4046.8564224, abs=1e-5)
+    # Square, and big enough to hold the field with padding on every side.
+    width = frame["n"] * frame["px"]
+    west, south, east, north = frame["lonlat_bbox"]
+    assert west < LEFT and east > RIGHT and south < BOTTOM and north > TOP
+    assert width > 0
+
+
+def test_pixel_grid_applies_the_boa_offset_and_masks_clouds(tmp_path: Path):
+    grower = _grower(tmp_path)
+    item = grower.fields[0]
+    scene = _scene_with_clouds(item.field_dir, "20230720", red=1300, nir=5000, cloudy=8)
+    frame = fieldpixels._frame(item.geometry)
+    grid = fieldpixels.scene_grid(scene, item.geometry, frame)
+
+    # 2023 scenes carry the L2A BOA offset: (0.4 - 0.03) / 0.43.
+    assert np.nanmax(grid["ndvi"]) == pytest.approx(0.860, abs=0.01)
+    # The clouded half is a mask, not a low reading.
+    assert grid["cloud"].sum() > 0
+    assert not np.isfinite(grid["ndvi"][grid["cloud"]]).any()
+    assert grid["ndvi"][~grid["inside"]].size == 0 or not np.isfinite(
+        grid["ndvi"][~grid["inside"]]
+    ).any()
+    # The outer cell ring is dropped from the judged area, so a mixed edge pixel
+    # cannot ring every field with an artificial weak strip.
+    assert grid["core"].sum() < grid["inside"].sum()
+
+
+def test_zone_acres_add_up_to_the_field(tmp_path: Path):
+    grower = _grower(tmp_path)
+    item = grower.fields[0]
+    scene = _scene_with_clouds(item.field_dir, "20230720", red=1300, nir=5000, cloudy=8)
+    frame = fieldpixels._frame(item.geometry)
+    record = fieldpixels._scene_record(scene, fieldpixels.scene_grid(scene, item.geometry, frame),
+                                       frame, peak=True)
+    acres = record["acres"]
+    assert acres["field"] > 0
+    assert acres["below"] + acres["near"] + acres["above"] == pytest.approx(acres["clear"], abs=0.2)
+    assert acres["clear"] <= acres["field"]
+    assert record["overlay"].startswith("data:image/webp;base64,")
+    # A uniform fixture image is all one zone; the median is that value.
+    assert record["median"] == pytest.approx(0.860, abs=0.01)
+    assert record["lo"] <= record["median"] <= record["hi"]
+
+
+def test_consistency_needs_three_clear_years_before_it_judges():
+    import numpy as np
+
+    counts = np.zeros((4, 4), dtype="float32")
+    clear = np.zeros((4, 4), dtype="float32")
+    inside = np.ones((4, 4), dtype=bool)
+    counts[0, :] = 5  # weak every year
+    clear[0, :] = 5
+    counts[1, :] = 1  # weak once
+    clear[1, :] = 5
+    counts[2, :] = 4  # weak in four years, but only two clear years
+    clear[2, :] = 2
+    counts[3, :] = 3
+    clear[3, :] = 3
+    result = fieldpixels._consistency(counts, clear, inside, [2021, 2022, 2023, 2024, 2025])
+
+    acres = result["acres"]
+    assert result["years"] == 5
+    assert result["span"] == [2021, 2025]
+    assert acres["weak_5"] == pytest.approx(4 * fieldpixels.CELL_ACRES, abs=0.2)
+    assert acres["once"] == pytest.approx(4 * fieldpixels.CELL_ACRES, abs=0.2)
+    # Two clear years is not evidence: that row is unknown, not "weak in 4".
+    assert acres["persistent"] == pytest.approx(8 * fieldpixels.CELL_ACRES, abs=0.2)
+    assert acres["unknown"] == pytest.approx(4 * fieldpixels.CELL_ACRES, abs=0.2)
+
+
+def test_soil_units_are_dissolved_clipped_and_labelled(tmp_path: Path):
+    grower = _grower(tmp_path)
+    item = grower.fields[0]
+    _soil_layer_fixture(item.field_dir)
+    frame = fieldpixels._frame(item.geometry)
+    layer, raster = fieldpixels._soil_layer(item.field_dir, item.geometry, frame)
+
+    assert layer is not None and raster is not None
+    units = layer["units"]
+    assert [unit["name"] for unit in units] == ["Webster", "Clarion"]
+    assert units[0]["drainage"] == "Poorly drained"
+    assert units[0]["om_pct"] == pytest.approx(5.0)
+    # Clipped to the polygon and measured on the ellipsoid: a 0.01 degree box at
+    # 43 N is 223 ac on the ground, not the 420 that Web Mercator's inflated
+    # plane would report, and not the 100 the fixture metadata claims.
+    assert units[0]["acres"] + units[1]["acres"] == pytest.approx(223.0, rel=0.03)
+    assert units[0]["label"].startswith("Webster")
+    assert len(layer["labels"]) == 2
+    # Boundaries are stroked once, not once per polygon, so shared edges do not
+    # draw twice as thick.
+    assert layer["lines"] and len(layer["lines"][0]) >= 4
+    # The raster ids are positional: 1 is units[0], 2 is units[1].
+    assert set(np.unique(raster)) <= {0, 1, 2}
+
+
+def test_notes_name_the_zone_the_recurrence_and_the_soil():
+    import numpy as np
+
+    shape = (60, 60)
+    counts = np.zeros(shape, dtype="float32")
+    clear = np.full(shape, 5.0, dtype="float32")
+    inside = np.ones(shape, dtype=bool)
+    shortfall = np.zeros(shape, dtype="float32")
+    # A 12 x 12 weak block in the south-west, a second in the north-east.
+    counts[30:42, 6:18] = 4
+    shortfall[30:42, 6:18] = 0.18
+    counts[4:12, 40:52] = 3
+    shortfall[4:12, 40:52] = 0.13
+    unit_raster = np.zeros(shape, dtype="uint8")
+    unit_raster[:, :30] = 1
+    unit_raster[:, 30:] = 2
+    units = [
+        {"name": "Webster", "drainage": "Poorly drained", "om_pct": 5.0},
+        {"name": "Clarion", "drainage": "Well drained", "om_pct": 2.5},
+    ]
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [LEFT, BOTTOM], [RIGHT, BOTTOM], [RIGHT, TOP], [LEFT, TOP], [LEFT, BOTTOM],
+        ]],
+    }
+    frame = fieldpixels._frame(geometry)
+    notes = fieldpixels._notes(counts, clear, inside, shortfall, unit_raster, units, geometry, frame)
+
+    assert len(notes) == 2
+    first = notes[0]
+    assert "ac" in first["text"] and "of 5 years" in first["text"]
+    assert "below the field median" in first["text"]
+    assert "Webster" in first["text"] or "Clarion" in first["text"]
+    assert first["suggestion"]
+    assert first["years_weak"] in (3, 4)
+    assert first["shortfall_pct"] >= 10
+
+
+def test_payload_carries_the_field_pixel_view_once(tmp_path: Path, monkeypatch):
+    grower = _grower(tmp_path)
+    monkeypatch.delenv("GROWER_DASHBOARD_SKIP_BASEMAP", raising=False)
+    monkeypatch.setattr(
+        dashboard,
+        "fetch_basemap",
+        lambda *args, **kwargs: {
+            "data_uri": "data:image/jpeg;base64,AAAA",
+            "extent": (-10_500_000.0, -10_400_000.0, 5_300_000.0, 5_390_000.0),
+        },
+    )
+    payload = build_payload(grower, (2023,))
+    record = payload["meta"]["fieldpixels"]["test-csb-1"]
+
+    assert record["available"] is True
+    assert record["levels"] == fieldpixels.LEVELS
+    assert record["scenes"]["2023"][0]["overlay"].startswith("data:image/webp;base64,")
+    assert record["consistency"]["overlay"].startswith("data:image/webp;base64,")
+    # Named basemap edges: contextily's positional extent is (left, right,
+    # bottom, top), and handing that tuple to the page drew the imagery nowhere.
+    assert record["basemap"]["west"] < record["basemap"]["east"]
+    assert record["basemap"]["south"] < record["basemap"]["north"]
+    assert record["frame"]["px"] > 0 and record["frame"]["n"] > 0
+    # The overlays are year-independent, so they are not repeated per year.
+    assert "fieldpixels" not in payload["years"]["2023"]
+    # A missing overlay is a build fault, so the QA gate checks for it.
+    checks = {item["check"]: item for item in qa.check_payload(payload)["checks"]}
+    assert checks["within-field pixels"]["status"] == "pass"
+
+
+def test_html_wires_the_within_field_view(tmp_path: Path):
+    grower = _grower(tmp_path)
+    payload = build_payload(grower, (2023,))
+    document = write_dashboard(payload, tmp_path / "m.html", "Test").read_text(encoding="utf-8")
+
+    for marker in (
+        'id="pixel-map"', 'id="pixel-canvas"', 'id="pixel-base"', 'id="pixel-soil-svg"',
+        'id="pixel-scene"', 'id="pixel-modes"', 'id="pixel-soil"', 'id="pixel-export"',
+        'id="pixel-table"', 'id="pixel-notes"', 'id="pixel-legend"', 'id="pixel-tip"',
+        'aria-label="Within-field layer"',
+    ):
+        assert marker in document
+    for function in (
+        "function renderFieldPixels", "function pixelDraw", "function paintPixels",
+        "function drawPixelBase", "function drawSoil", "function pixelExport",
+        "function pixelScene", "function wirePixelHover",
+    ):
+        assert function in document
+    # Alpha names three states and the page paints all three.
+    assert "alpha === 120" in document and "alpha === 0" in document
+    # Exact merged cells, in lon/lat, from the frame the analysis used.
+    assert "application/geo+json" in document
+    assert "EPSG:4326" in document

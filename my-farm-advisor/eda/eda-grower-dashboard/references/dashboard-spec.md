@@ -174,6 +174,74 @@ directly under the field map, because the map is the main click target.
 6. **Soil components vs farm average** — organic matter, pH, drainage, AWC:
    field raw, field points, farm raw, farm points, and the signed difference,
    plus a weighted-score row. Drainage's farm value is the modal class.
+7. **Inside the field** — the 10 m pixel view described below.
+
+## Inside the field
+
+The drill-down's curves answer "how did this field do"; this panel answers
+"where". It sits between the field zoom and the crop history and is the only
+part of the page that is not a Plotly figure.
+
+**Frame.** A square, north-up Web Mercator box around the field: 6 % padding,
+cells sized at `10 / cos(lat)` projected metres so one cell is 10 m on the
+ground. Every scene of every year is resampled onto that one grid with nearest
+neighbour, so "this pixel, that pixel" means the same place in 2021 and 2025.
+The outer cell ring is excluded from the judged area: a 10 m cell that straddles
+the boundary is a mixture of crop and headland and reads low every year, which
+would ring every field with an artificial weak strip.
+
+**Payload.** One WebP per scene, lossless, carrying three channels:
+
+| channel | meaning |
+| --- | --- |
+| red | NDVI level, 0 = no value, 1-8 stretched over the scene's own p2-p98 |
+| green | zone at full precision: 0 none, 1 below, 2 near, 3 above |
+| alpha | 255 measured, 120 inside the field but no usable pixel, 0 outside |
+
+Eight levels, not thirty-two: at 10 m the scene-to-scene noise is about
+0.02-0.03 NDVI, so finer steps would draw structure the measurement does not
+have. Zones are computed from the raw floats in Python, so the display ramp
+never decides a class. Lossless WebP keeps this at ~6 KB per scene (~2.5 MB for
+the farm's 408 scenes). The basemap, the soil boundaries, and the multi-year
+layer ride along in the same record, stored once under `meta.fieldpixels`
+because the overlays do not change with the year dropdown — only the default
+scene does.
+
+**Layers.**
+
+1. **NDVI** (default) — the selected scene clipped to the polygon, cloud-masked
+   per pixel from the SCL classes 3/8/9/10/11, over Esri World Imagery. The
+   legend states the scene's own range and field median, because the ramp is
+   stretched per scene: the same green means a different NDVI in June and
+   August, and the legend is the only honest way to say so.
+2. **Zones** — each pixel against *that scene's* field median: more than 10 %
+   below, within 10 %, more than 10 % above. The table gives acres, share of
+   field, zone mean NDVI, and the signed difference from the median.
+3. **Multi-year** — each year's peak scene, the same weak test, counted. The
+   colour names the count (1 to 5 years). Pixels with fewer than three clear
+   years are grey: not evidence. Pixels never weak are left transparent, so the
+   imagery and the soil boundaries still show — a wash over the whole field would
+   say nothing about where the weakness is.
+4. **Soil units** (toggle, on by default) — SSURGO map units clipped to the
+   field, dissolved by `mukey`, drawn as one merged boundary network with a dark
+   line in a light casing. Labels carry name, drainage class, and organic matter;
+   only units over 5 ac are labelled, six of them on a desk and three on a phone.
+
+**Notes.** Built from the three layers compared with each other: zone location
+(south-west, central), acres, mean shortfall, recurrence ("in 4 of 5 years"),
+and whether the weakness concentrates on one map unit — `unit weak %` against
+`field weak %`, not mere overlap, because a big unit always covers a big zone. A
+four-acre zone is reported as too small to read a soil pattern from. Each note
+ends with a suggested action, and one caveat paragraph closes the panel.
+
+**Export.** Downloads the weak cells currently shown as a GeoJSON
+FeatureCollection in EPSG:4326: the selected scene's below-median cells, or the
+persistent cells in the multi-year layer. Runs of adjacent cells are merged into
+exact rectangles, so the geometry is the analysis grid rather than a smoothed
+contour implying precision the pixels do not have. Properties name the field,
+the layer, the scene or year span, the threshold, the cell size, the acres, and
+the method. Declared acres, the sum of feature acres, and the true union area
+agree to a tenth of an acre.
 
 ## Findings
 
@@ -325,3 +393,19 @@ must not assume a wide window:
   pans, and resets.
 - With the imagery blocked, the page falls back to the embedded mosaic and says
   so in one line.
+- The pixel panel opens on the year's peak scene, and its picker lists that
+  year's clear scenes with the peak marked.
+- Switching the crop year moves the picker to that year's peak and leaves the
+  multi-year layer unchanged.
+- Cloud-masked pixels read as a veil, never as low NDVI; the caption carries the
+  cloud percentage.
+- The zone acres add up to the mapped field, and the zone means bracket the
+  median.
+- The multi-year layer is transparent where nothing was weak, grey where fewer
+  than three years were clear, and 1-5 year counts in between.
+- Soil labels do not collide, none hangs outside the map, and the units' acres
+  sum to the field.
+- The export opens as valid GeoJSON in EPSG:4326, its features do not overlap,
+  and its acres match the table.
+- At 390 px the pixel map is square and full-width, three soil labels at most,
+  and no horizontal scroll.

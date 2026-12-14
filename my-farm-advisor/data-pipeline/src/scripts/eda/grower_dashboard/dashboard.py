@@ -20,6 +20,7 @@ from scripts.eda.grower_dashboard import (
     risk,
     soil_health,
     weather as weather_mod,
+    fieldpixels,
 )
 from scripts.eda.grower_dashboard.basemap import (
     ATTRIBUTION,
@@ -90,6 +91,10 @@ MAP_HEIGHT = 780
 MAP_ASPECT = 1182 / MAP_HEIGHT
 DETAIL_MAP_HEIGHT = 430
 DETAIL_MAP_ASPECT = 1.28
+#: The within-field panel is a 10 m pixel grid with a tight frame, so its
+#: basemap can be smaller than the drill-down's zoom and still be sharp.
+WITHIN_BASEMAP_PIXELS = 900
+WITHIN_BASEMAP_QUALITY = 70
 
 #: Soil score ramp, red to green. One definition feeds the polygon fills, the
 #: colorbar in both map renderings, and the CSS-free month restyle in the page.
@@ -1055,6 +1060,24 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
         for item in grower.fields
     }
     field_soil = {item.field_id: soil_health.score_soil(item.soil) for item in grower.fields}
+    # Inside each field: 10 m NDVI scenes, relative zones, the multi-year
+    # consistency layer, soil units, and the notes those three imply. Built
+    # once here because the scenes do not change with the year dropdown — the
+    # picker chooses the scene, and the year block only chooses the default.
+    within = fieldpixels.build_within_field(
+        grower,
+        ndvi_all_years,
+        years=years,
+        mosaic=(
+            lambda bbox: fetch_basemap(
+                bbox,
+                max_pixels=WITHIN_BASEMAP_PIXELS,
+                quality=WITHIN_BASEMAP_QUALITY,
+            )
+            if basemap
+            else None
+        ),
+    )
     ndvi_by_year = {year: ndvi_all_years[year] for year in years}
     # The climatology baseline always uses every complete year on disk, not
     # only the years being rendered, so a single-year run still compares
@@ -1232,12 +1255,13 @@ def build_payload(grower: Grower, years=YEARS) -> dict:
                 else []
             ),
             "sources": [
-                "Sentinel-2 L2A red/NIR (Planetary Computer), polygon-masked",
+                "Sentinel-2 L2A red/NIR and scene classification (Planetary Computer), polygon- and cloud-masked",
                 "NASA POWER daily weather (field centroid)",
-                "USDA SSURGO soil summaries",
+                "USDA SSURGO soil summaries and map units",
                 "USDA CDL crop class per year",
             ],
             "field_maps": field_maps,
+            "fieldpixels": within,
             "month_labels": {str(month): label for month, label in monthly.MONTH_LABELS.items()},
             "month_baseline": month_base,
         },

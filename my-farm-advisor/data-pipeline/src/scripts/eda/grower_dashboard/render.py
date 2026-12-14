@@ -124,6 +124,53 @@ _TEMPLATE = """<!DOCTYPE html>
   .map-legend-bar { width: 132px; height: 9px; border-radius: 5px;
                     border: 1px solid var(--line); }
   #map-credit { margin-top: 4px; font-size: 11.5px; }
+  /* Inside the field: a pixel panel, not a chart. The map box is square
+     because the frame is; every overlay is drawn at the data's own resolution
+     and upscaled by the browser, so a 10 m cell is visibly a cell. */
+  .pixel-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+                gap: 16px; align-items: start; margin-top: 6px; }
+  .pixel-main, .pixel-side { min-width: 0; }
+  .pixel-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .pixel-tools label { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  #pixel-scene { font-size: 13.5px; padding: 4px 8px; max-width: 100%; }
+  .pixel-modes { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .pixel-modes button, .pixel-toggle { font: inherit; font-size: 12.5px; padding: 5px 9px;
+      border: 0; background: #fff; color: var(--ink); cursor: pointer; }
+  .pixel-modes button + button { border-left: 1px solid var(--line); }
+  .pixel-modes button[aria-pressed="true"] { background: #E8F5E9; color: #1B5E20; font-weight: 650; }
+  .pixel-toggle { border: 1px solid var(--line); border-radius: 7px; }
+  .pixel-toggle[aria-pressed="true"] { background: #E8F5E9; color: #1B5E20; font-weight: 650; }
+  .pixel-modes button:focus-visible, .pixel-toggle:focus-visible,
+  #pixel-scene:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+  .pixel-map { position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 6px;
+               overflow: hidden; background: #20261f; }
+  .pixel-layer { position: absolute; inset: 0; width: 100%; height: 100%;
+                 image-rendering: pixelated; }
+  .pixel-soil { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  /* Dark line with a light casing: readable on the NDVI greens, on the cream
+     multi-year wash, and over the imagery wherever the field has a gap. */
+  .pixel-soil path.halo { fill: none; stroke: rgba(255,255,255,0.86); stroke-width: 0.38;
+                          stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .pixel-soil path.line { fill: none; stroke: rgba(22,26,22,0.74); stroke-width: 0.16;
+                          stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .pixel-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .pixel-labels span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
+      font-size: 9.5px; font-weight: 650; color: #FFFFFF; padding: 0 3px; border-radius: 3px;
+      background: rgba(20,24,18,0.62); text-shadow: 0 0 2px rgba(0,0,0,0.9); }
+  .pixel-tip { position: absolute; z-index: 4; max-width: 210px; padding: 5px 7px;
+      border-radius: 5px; background: rgba(22,26,20,0.94); color: #FFFFFF;
+      font-size: 11.5px; line-height: 1.35; pointer-events: none; }
+  .pixel-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+                  margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .pixel-legend .scale { width: 150px; height: 10px; border-radius: 5px; border: 1px solid var(--line); }
+  .pixel-legend .swatch { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .pixel-legend .dot { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.25); }
+  .pixel-notes { list-style: none; margin: 10px 0 0; padding: 0; }
+  .pixel-notes li { border-left: 3px solid #FFD400; padding: 2px 0 2px 9px; margin-bottom: 9px;
+                    font-size: 13px; }
+  .pixel-notes li.small { border-left-color: #BDBDBD; }
+  .pixel-notes li .suggest { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  #pixel-table td, #pixel-table th { padding: 5px 6px; font-size: 12.5px; }
   .detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 6px; }
   .detail-head .who { font-size: 20px; font-weight: 650; letter-spacing: -0.2px; }
   .detail-head .who small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 8px; }
@@ -142,6 +189,7 @@ _TEMPLATE = """<!DOCTYPE html>
   }
   @media (max-width: 1000px) {
     .grid-2, .detail-grid, .detail-months { grid-template-columns: 1fr; }
+    .pixel-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 760px) {
     .kpis { grid-template-columns: repeat(2, 1fr); gap: 8px; }
@@ -179,6 +227,17 @@ _TEMPLATE = """<!DOCTYPE html>
     .map-labels span { font-size: 9px; }
     .map-legend { font-size: 11.5px; }
     .map-legend-bar { width: 104px; }
+    /* The pixel panel is the one place a phone gets more room than a desk:
+       full card width, thumb-sized layer buttons, labels that still read. */
+    .pixel-modes button, .pixel-toggle { min-height: 34px; font-size: 12px; padding: 4px 8px; }
+    #pixel-scene { font-size: 16px; }
+    .pixel-labels span { font-size: 9px; }
+    /* Five columns in 340 px is a wall of numbers; the mean is the one the
+       reader can live without, because "vs median" already says the direction. */
+    #pixel-table th:nth-child(4), #pixel-table td:nth-child(4) { display: none; }
+    .pixel-legend { font-size: 11.5px; }
+    .pixel-legend .scale { width: 120px; }
+    .pixel-notes li { font-size: 12.5px; }
   }
 </style>
 </head>
@@ -258,6 +317,41 @@ _TEMPLATE = """<!DOCTYPE html>
       <div>
         <h3 class="panel-title">Field zoom <small class="muted">satellite basemap</small></h3>
         <div id="detail-map" class="chart"></div>
+      </div>
+    </div>
+
+    <h3 class="panel-title">Inside the field
+      <small class="muted">10 m Sentinel-2 pixels, each scene on the same grid</small></h3>
+    <div class="pixel-grid">
+      <div class="pixel-main">
+        <div class="pixel-tools">
+          <label for="pixel-scene" class="muted">Scene</label>
+          <select id="pixel-scene" aria-label="Sentinel-2 scene to show"></select>
+          <div class="pixel-modes" id="pixel-modes" role="group" aria-label="Within-field layer">
+            <button type="button" data-layer="ndvi" aria-pressed="true">NDVI</button>
+            <button type="button" data-layer="zones" aria-pressed="false">Zones</button>
+            <button type="button" data-layer="consistency" aria-pressed="false">Multi-year</button>
+          </div>
+          <button type="button" class="pixel-toggle" id="pixel-soil" aria-pressed="true">Soil units</button>
+          <button type="button" class="pixel-toggle" id="pixel-export">Export</button>
+        </div>
+        <div class="pixel-map" id="pixel-map">
+          <canvas id="pixel-base" class="pixel-layer" aria-hidden="true"></canvas>
+          <canvas id="pixel-canvas" class="pixel-layer" role="img"
+                  aria-label="Within-field NDVI map"></canvas>
+          <svg id="pixel-soil-svg" class="pixel-soil" viewBox="0 0 1 1"
+               preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div class="pixel-labels" id="pixel-labels" aria-hidden="true"></div>
+          <div class="pixel-tip" id="pixel-tip" hidden></div>
+        </div>
+        <div class="pixel-legend" id="pixel-legend"></div>
+        <p class="note-text" id="pixel-caption"></p>
+        <p class="note-text" id="pixel-empty" hidden></p>
+      </div>
+      <div class="pixel-side">
+        <div class="table-wrap"><table id="pixel-table"></table></div>
+        <ul class="pixel-notes" id="pixel-notes"></ul>
+        <p class="note-text" id="pixel-caveat"></p>
       </div>
     </div>
 
@@ -1664,9 +1758,673 @@ function renderDetail() {
   renderDetailMonthly(fieldId);
   renderDetailSoil(fieldId);
   renderDetailMap(fieldId);
+  renderFieldPixels(fieldId);
   applyBands();
 }
 
+/* ------------------------------------------------------- inside the field */
+
+const PIXEL = {
+  field: null, layer: "ndvi", scene: null, soil: true, decoded: null, raster: null, token: 0
+};
+const PIXEL_IMAGES = new Map();
+const PIXEL_ZONES = [
+  {id: 1, color: "#C62828", label: ">10 % below the median"},
+  {id: 2, color: "#EFE7C6", label: "within 10 %"},
+  {id: 3, color: "#2E7D32", label: ">10 % above"}
+];
+/* Five steps, not a gradient: "weak in 4 of 5 years" is a count, and a colour
+   that names the count stops the reader estimating a shade. */
+const PIXEL_WEAK = ["#F7F4E6", "#EFE0BE", "#EFB366", "#D9694B", "#9E0142"];
+const PIXEL_WEAK_YEARS = 3;
+/* Only the biggest map units get a label on the map. The rest are still in the
+   hover and the note, and a crowded map names nothing. */
+const PIXEL_MAX_LABELS = 6;
+const PIXEL_CLOUD = [232, 232, 232];
+const PIXEL_UNKNOWN = [186, 186, 186];
+
+function hexRgb(hex) {
+  const raw = hex.replace("#", "");
+  const full = raw.length === 3 ? raw.split("").map(c => c + c).join("") : raw;
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16)
+  ];
+}
+/* The page's own NDVI ramp, sampled to the number of levels the build stored,
+   so a pixel map and an NDVI bar never disagree about what green means. */
+function rampRgb(colors, t) {
+  const pos = Math.max(0, Math.min(1, t)) * (colors.length - 1);
+  const index = Math.min(colors.length - 2, Math.floor(pos));
+  const left = hexRgb(colors[index]);
+  const right = hexRgb(colors[index + 1]);
+  const fraction = pos - index;
+  return [0, 1, 2].map(i => Math.round(left[i] + (right[i] - left[i]) * fraction));
+}
+function ndviStops(levels) {
+  const stops = [];
+  for (let step = 0; step < levels; step += 1) {
+    stops.push(rampRgb(NDVI_COLORS, levels === 1 ? 0.5 : step / (levels - 1)));
+  }
+  return stops;
+}
+function pixelRecord(fieldId) {
+  return ((PAYLOAD.meta.fieldpixels || {})[fieldId]) || null;
+}
+function pixelScenes(rec) {
+  return ((rec && rec.scenes) || {})[String(STATE.year)] || [];
+}
+function pixelScene(rec) {
+  const scenes = pixelScenes(rec);
+  if (!scenes.length) return null;
+  const chosen = scenes.filter(scene => scene.date === PIXEL.scene)[0];
+  if (chosen) return chosen;
+  const peak = scenes.filter(scene => scene.peak)[0];
+  return peak || scenes[scenes.length - 1];
+}
+
+/* One decode per overlay, kept for the session: switching layers re-paints
+   from memory, switching scenes decodes once. */
+function decodeImage(uri) {
+  if (PIXEL_IMAGES.has(uri)) {
+    const cached = PIXEL_IMAGES.get(uri);
+    PIXEL_IMAGES.delete(uri);   // re-insert: Map keeps insertion order, so the
+    PIXEL_IMAGES.set(uri, cached);  // front is the least recently used entry
+    return cached;
+  }
+  {
+    PIXEL_IMAGES.set(uri, new Promise(resolve => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d", {willReadFrequently: true});
+        context.drawImage(image, 0, 0);
+        resolve({
+          width: canvas.width,
+          height: canvas.height,
+          image,
+          data: context.getImageData(0, 0, canvas.width, canvas.height).data
+        });
+      };
+      image.onerror = () => resolve(null);
+      image.src = uri;
+    }));
+  }
+  // A decoded scene is 170 KB on a phone; a grower browsing a season must not
+  // accumulate 400 of them. Sixteen covers the scenes of a year plus the
+  // multi-year layer and the basemap.
+  while (PIXEL_IMAGES.size > 16) PIXEL_IMAGES.delete(PIXEL_IMAGES.keys().next().value);
+  return PIXEL_IMAGES.get(uri);
+}
+
+function renderFieldPixels(fieldId) {
+  const rec = pixelRecord(fieldId);
+  PIXEL.field = fieldId;
+  PIXEL.decoded = null;
+  PIXEL.raster = null;
+  PIXEL.token += 1;
+  const map = document.getElementById("pixel-map");
+  const empty = document.getElementById("pixel-empty");
+  if (!rec || !rec.available) {
+    map.style.display = "none";
+    ["pixel-scene", "pixel-table", "pixel-notes", "pixel-legend", "pixel-caption"]
+      .forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ""; });
+    empty.hidden = false;
+    empty.textContent = `No 10 m Sentinel-2 scenes for ${fieldId}, so there is nothing to show inside it.`;
+    return;
+  }
+  empty.hidden = true;
+  map.style.display = "";
+  pixelSceneOptions(rec);
+  pixelRaster(rec).then(raster => { if (PIXEL.field === fieldId) PIXEL.raster = raster; });
+  pixelDraw();
+}
+
+function pixelSceneOptions(rec) {
+  const select = document.getElementById("pixel-scene");
+  const scenes = pixelScenes(rec);
+  const active = pixelScene(rec);
+  select.innerHTML = scenes.map(scene =>
+    `<option value="${esc(scene.date)}">${esc(shortDate(scene.date))}`
+    + `${scene.peak ? " · peak" : ""} · median ${fmt(scene.median, 2)}</option>`
+  ).join("") || `<option value="">no clear scene</option>`;
+  if (active) select.value = active.date;
+  select.disabled = !scenes.length || PIXEL.layer === "consistency";
+}
+
+function pixelDraw() {
+  const rec = pixelRecord(PIXEL.field);
+  if (!rec || !rec.available) return;
+  const scene = pixelScene(rec);
+  const source = PIXEL.layer === "consistency" ? rec.consistency : scene;
+  const empty = document.getElementById("pixel-empty");
+  if (!source) {
+    empty.hidden = false;
+    empty.textContent = `No clear Sentinel-2 scene for ${PIXEL.field} in ${STATE.year}.`;
+    return;
+  }
+  empty.hidden = true;
+  const token = ++PIXEL.token;
+  decodeImage(source.overlay).then(decoded => {
+    if (token !== PIXEL.token || !decoded) return;
+    PIXEL.decoded = decoded;
+    paintPixels(rec, scene, decoded);
+    drawPixelBase(rec);
+    drawSoil(rec);
+    pixelLegend(rec, scene);
+    pixelCaption(rec, scene);
+    pixelTable(rec, scene);
+    pixelNotes(rec);
+  });
+}
+
+function paintPixels(rec, scene, decoded) {
+  const n = rec.frame.n;
+  const canvas = document.getElementById("pixel-canvas");
+  canvas.width = n;
+  canvas.height = n;
+  const context = canvas.getContext("2d");
+  if (decoded.width !== n || decoded.height !== n) {
+    context.clearRect(0, 0, n, n);
+    return;
+  }
+  const image = context.createImageData(n, n);
+  const out = image.data;
+  const src = decoded.data;
+  const layer = PIXEL.layer;
+  const levels = rec.levels || 8;
+  const ramp = ndviStops(levels);
+  const weak = PIXEL_WEAK.map(hexRgb);
+  const zones = PIXEL_ZONES.map(zone => hexRgb(zone.color));
+
+  for (let cell = 0; cell < n * n; cell += 1) {
+    const source = cell * 4;
+    const target = cell * 4;
+    const alpha = src[source + 3];
+    if (alpha === 0) continue;  // outside the field: the imagery shows through
+    if (alpha === 120) {
+      // Cloud-masked: a light veil, not a hole and not a low NDVI reading.
+      // The reader has to see that the pixel was not measured.
+      out[target] = PIXEL_CLOUD[0];
+      out[target + 1] = PIXEL_CLOUD[1];
+      out[target + 2] = PIXEL_CLOUD[2];
+      out[target + 3] = 120;
+      continue;
+    }
+    let rgb = null;
+    let cover = layer === "ndvi" ? 200 : 212;
+    if (layer === "ndvi") {
+      const level = src[source];
+      if (level > 0) rgb = ramp[Math.min(level, levels) - 1];
+    } else if (layer === "zones") {
+      const zone = src[source + 1];
+      if (zone >= 1 && zone <= 3) rgb = zones[zone - 1];
+    } else {
+      const years = src[source + 1];
+      const count = Math.min(5, Math.max(0, src[source]));
+      if (years < PIXEL_WEAK_YEARS) {
+        rgb = PIXEL_UNKNOWN;
+        cover = 92;
+      } else if (count === 0) {
+        // Never weak in a clear year: leave the imagery and the soil lines
+        // showing. A wash over the whole field would say nothing about where
+        // the weakness is, which is the only question this layer answers.
+        continue;
+      } else {
+        rgb = weak[count - 1];
+        // A one-year dip is noise on most fields, so it is a wash the imagery
+        // and the soil lines still read through; a four-year pattern is nearly
+        // solid, because that is the thing the panel is for.
+        cover = count >= 3 ? 226 : (count === 2 ? 168 : 132);
+      }
+    }
+    if (!rgb) continue;
+    out[target] = rgb[0];
+    out[target + 1] = rgb[1];
+    out[target + 2] = rgb[2];
+    out[target + 3] = cover;
+  }
+  context.putImageData(image, 0, 0);
+}
+
+function drawPixelBase(rec) {
+  const n = rec.frame.n;
+  const canvas = document.getElementById("pixel-base");
+  canvas.width = n;
+  canvas.height = n;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#20261f";
+  context.fillRect(0, 0, n, n);
+  if (!rec.basemap) return;
+  const frame = rec.frame;
+  decodeImage(rec.basemap.source).then(decoded => {
+    if (!decoded || canvas.width !== n) return;
+    const {west, south, east, north} = rec.basemap;
+    const scaleX = decoded.width / (east - west);
+    const scaleY = decoded.height / (north - south);
+    context.imageSmoothingEnabled = true;
+    context.drawImage(
+      decoded.image,
+      (frame.west - west) * scaleX,
+      (north - frame.north) * scaleY,
+      n * frame.px * scaleX,
+      n * frame.px * scaleY,
+      0, 0, n, n
+    );
+  });
+}
+
+/* Soil boundaries arrive as flat integer deltas in tenths of a cell. */
+function ringPath(flat) {
+  let x = 0, y = 0;
+  const parts = [];
+  for (let index = 0; index < flat.length; index += 2) {
+    if (index === 0) {
+      x = flat[0] / 10;
+      y = flat[1] / 10;
+      parts.push(`M${x.toFixed(1)} ${y.toFixed(1)}`);
+    } else {
+      x += flat[index] / 10;
+      y += flat[index + 1] / 10;
+      parts.push(`L${x.toFixed(1)} ${y.toFixed(1)}`);
+    }
+  }
+  return parts.join(" ");
+}
+
+/* A phone map is 340 px wide: three labels, and only the number that matters
+   most after the name. The full text is still on the desktop map and in hover. */
+function pixelSoilLabel(soil, label) {
+  if (!narrow()) return label.text;
+  const unit = soil.units[label.index] || {};
+  if (unit.om_pct !== null && unit.om_pct !== undefined) {
+    return `${unit.name} · ${fmt(unit.om_pct, 1)}% OM`;
+  }
+  return unit.name;
+}
+
+function drawSoil(rec) {
+  const svg = document.getElementById("pixel-soil-svg");
+  const labels = document.getElementById("pixel-labels");
+  const soil = rec.soil;
+  svg.innerHTML = "";
+  labels.innerHTML = "";
+  const show = PIXEL.soil && soil && soil.lines && soil.lines.length;
+  svg.style.display = show ? "" : "none";
+  labels.style.display = show ? "" : "none";
+  if (!show) return;
+  const n = rec.frame.n;
+  svg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+  const data = soil.lines.map(ringPath).join(" ");
+  svg.innerHTML =
+    `<path class="halo" d="${data}"></path><path class="line" d="${data}"></path>`;
+
+  // Labels: biggest unit first; a label that would collide with one already
+  // placed is dropped rather than drawn on top of it.
+  const map = document.getElementById("pixel-map");
+  const boxWidth = map.clientWidth || 1;
+  const boxHeight = map.clientHeight || 1;
+  const scale = boxWidth / n;
+  const placed = [];
+  const gap = 3;
+  soil.labels
+    .map(label => Object.assign({}, label, {acres: ((soil.units[label.index] || {}).acres) || 0}))
+    .sort((left, right) => right.acres - left.acres)
+    .slice(0, narrow() ? 3 : PIXEL_MAX_LABELS)
+    .forEach(label => {
+      const span = document.createElement("span");
+      span.textContent = pixelSoilLabel(soil, label);
+      labels.appendChild(span);
+      const width = span.offsetWidth;
+      const height = span.offsetHeight;
+      // Clamp inside the map: a label hanging off the edge names nothing.
+      const centreX = Math.min(
+        Math.max(label.at[0] * scale, width / 2 + 2),
+        Math.max(width / 2 + 2, boxWidth - width / 2 - 2)
+      );
+      const centreY = Math.min(
+        Math.max(label.at[1] * scale, height / 2 + 2),
+        Math.max(height / 2 + 2, boxHeight - height / 2 - 2)
+      );
+      span.style.left = `${centreX}px`;
+      span.style.top = `${centreY}px`;
+      const box = {
+        left: centreX - width / 2 - gap,
+        right: centreX + width / 2 + gap,
+        top: centreY - height / 2 - gap,
+        bottom: centreY + height / 2 + gap
+      };
+      const clash = placed.some(other =>
+        !(box.right < other.left || box.left > other.right
+          || box.bottom < other.top || box.top > other.bottom)
+      );
+      if (clash) { span.remove(); return; }
+      placed.push(box);
+    });
+}
+
+function pixelLegend(rec, scene) {
+  const legend = document.getElementById("pixel-legend");
+  if (PIXEL.layer === "ndvi") {
+    const levels = rec.levels || 8;
+    const stops = ndviStops(levels).map(rgb => `rgb(${rgb.join(",")})`);
+    legend.innerHTML =
+      `<span class="scale" style="background: linear-gradient(90deg, ${stops.join(", ")})"></span>`
+      + `<span>NDVI ${fmt(scene.lo, 2)}–${fmt(scene.hi, 2)} in this scene`
+      + ` (field median ${fmt(scene.median, 2)})</span>`
+      + `<span class="swatch"><span class="dot" style="background:#E8E8E8"></span>cloud-masked</span>`;
+    return;
+  }
+  if (PIXEL.layer === "zones") {
+    legend.innerHTML = PIXEL_ZONES.map(zone =>
+      `<span class="swatch"><span class="dot" style="background:${zone.color}"></span>${esc(zone.label)}</span>`
+    ).join("")
+      + `<span class="swatch"><span class="dot" style="background:#E8E8E8"></span>cloud-masked</span>`;
+    return;
+  }
+  legend.innerHTML = PIXEL_WEAK.map((color, index) =>
+    `<span class="swatch"><span class="dot" style="background:${color}"></span>`
+    + `weak in ${index + 1} of ${rec.consistency.years}</span>`
+  ).join("")
+    + `<span class="swatch"><span class="dot" style="background:#BABABA"></span>`
+    + `under ${PIXEL_WEAK_YEARS} clear years</span>`;
+}
+
+function pixelCaption(rec, scene) {
+  const caption = document.getElementById("pixel-caption");
+  const soilOn = PIXEL.soil && rec.soil;
+  if (PIXEL.layer === "consistency") {
+    const acres = rec.consistency.acres;
+    caption.innerHTML =
+      `Each year's peak scene on this grid, each pixel tested against that year's own field median. `
+      + `<b>${fmt(acres.persistent, 0)} ac</b> were more than 10 % below in `
+      + `${PIXEL_WEAK_YEARS} or more of ${rec.consistency.years} years; `
+      + `${fmt(acres.once, 0)} ac were weak in one year, which is as often weather or a pass `
+      + `artefact as soil.`
+      + (soilOn ? " White lines are SSURGO map-unit boundaries." : "");
+    return;
+  }
+  caption.innerHTML =
+    `<b>${esc(shortDate(scene.date))}</b> · field median ${fmt(scene.median, 2)} · `
+    + `10–90 % ${fmt(scene.p10, 2)}–${fmt(scene.p90, 2)} · `
+    + `${fmt(scene.weak_pct, 0)} % of the clear field is more than 10 % below the median · `
+    + `${fmt(scene.cloud_pct, 0)} % cloud-masked.`
+    + (soilOn ? " White lines are SSURGO map-unit boundaries." : "");
+}
+
+function pixelTable(rec, scene) {
+  const table = document.getElementById("pixel-table");
+  if (PIXEL.layer === "consistency") {
+    const acres = rec.consistency.acres;
+    const total = acres.known || 1;
+    const rows = [1, 2, 3, 4, 5].map(count => {
+      const value = acres[`weak_${count}`] || 0;
+      return `<tr>
+        <td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;`
+        + `background:${PIXEL_WEAK[count - 1]}"></span>Weak in ${count} of ${rec.consistency.years}</td>
+        <td class="num">${fmt(value, 1)}</td>
+        <td class="num">${fmt((value / total) * 100, 0)}</td>
+      </tr>`;
+    }).join("");
+    table.innerHTML =
+      `<thead><tr><th>Recurrence</th><th>Acres</th><th>% clear</th></tr></thead>`
+      + `<tbody>${rows}
+        <tr><td><b>Persistent (${PIXEL_WEAK_YEARS}+ years)</b></td>
+          <td class="num"><b>${fmt(acres.persistent, 1)}</b></td>
+          <td class="num"><b>${fmt(rec.consistency.persistent_pct, 0)}</b></td></tr>
+      </tbody>`;
+    return;
+  }
+  const field = scene.acres.field || 1;
+  const rows = [
+    {label: "Below (>10 % under)", key: "below"},
+    {label: "Near median", key: "near"},
+    {label: "Above (>10 % over)", key: "above"}
+  ].map(zone => {
+    const value = scene.acres[zone.key] || 0;
+    const mean = (scene.means || {})[zone.key];
+    const delta = mean === null || mean === undefined || !scene.median
+      ? null
+      : (mean / scene.median - 1) * 100;
+    return `<tr>
+      <td>${zone.label}</td>
+      <td class="num">${fmt(value, 1)}</td>
+      <td class="num">${fmt((value / field) * 100, 0)}</td>
+      <td class="num">${mean === null || mean === undefined ? "-" : fmt(mean, 2)}</td>
+      <td class="num">${delta === null ? "-" : signed(delta, 0) + " %"}</td>
+    </tr>`;
+  }).join("");
+  table.innerHTML =
+    `<thead><tr><th>Zone</th><th>Acres</th><th>% field</th><th>Mean NDVI</th><th>vs median</th></tr></thead>`
+    + `<tbody>${rows}
+      <tr><td class="muted">No clear pixel</td>
+        <td class="num">${fmt(scene.acres.field - scene.acres.clear, 1)}</td>
+        <td class="num">${fmt(((scene.acres.field - scene.acres.clear) / field) * 100, 0)}</td>
+        <td class="num">-</td><td class="num">-</td></tr>
+    </tbody>`;
+}
+
+function pixelNotes(rec) {
+  const list = document.getElementById("pixel-notes");
+  document.getElementById("pixel-caveat").textContent = rec.caveat || "";
+  if (!rec.notes || !rec.notes.length) {
+    list.innerHTML = `<li class="small">No zone in this field is weak in three years, so nothing `
+      + `recurs enough to act on. The multi-year layer still shows the individual years.</li>`;
+    return;
+  }
+  list.innerHTML = rec.notes.map(note =>
+    `<li class="${note.acres < 6 ? "small" : ""}">${note.text}`
+    + `<span class="suggest"><b>Suggested:</b> ${esc(note.suggestion)}</span></li>`
+  ).join("");
+}
+
+function pixelRaster(rec) {
+  if (!rec.soil || !rec.soil.raster) return Promise.resolve(null);
+  return decodeImage(rec.soil.raster);
+}
+
+function wirePixelHover() {
+  const canvas = document.getElementById("pixel-canvas");
+  const tip = document.getElementById("pixel-tip");
+  const map = document.getElementById("pixel-map");
+  canvas.addEventListener("mousemove", event => {
+    const rec = pixelRecord(PIXEL.field);
+    if (!rec || !rec.available || !PIXEL.decoded) { tip.hidden = true; return; }
+    const rect = canvas.getBoundingClientRect();
+    const n = rec.frame.n;
+    const x = Math.floor(((event.clientX - rect.left) / rect.width) * n);
+    const y = Math.floor(((event.clientY - rect.top) / rect.height) * n);
+    if (x < 0 || y < 0 || x >= n || y >= n) { tip.hidden = true; return; }
+    const offset = (y * n + x) * 4;
+    const data = PIXEL.decoded.data;
+    const alpha = data[offset + 3];
+    if (alpha === 0) { tip.hidden = true; return; }
+    const scene = pixelScene(rec);
+    const lines = [];
+    if (alpha === 120) {
+      lines.push("<b>Cloud-masked</b>", "not measured in this scene");
+    } else if (PIXEL.layer === "ndvi") {
+      const levels = rec.levels || 8;
+      const value = scene.lo
+        + ((data[offset] - 1) / Math.max(1, levels - 1)) * (scene.hi - scene.lo);
+      lines.push(`<b>NDVI ${fmt(value, 2)}</b>`, `field median ${fmt(scene.median, 2)}`);
+    } else if (PIXEL.layer === "zones") {
+      const zone = data[offset + 1];
+      const label = zone === 1 ? "Below the median"
+        : zone === 2 ? "Near the median" : "Above the median";
+      lines.push(`<b>${label}</b>`, `${esc(shortDate(scene.date))} · median ${fmt(scene.median, 2)}`);
+    } else {
+      const count = data[offset];
+      const years = data[offset + 1];
+      if (count === 0) {
+        lines.push(`<b>Not weak in any of ${years} clear years</b>`,
+          "no recurring shortfall here");
+      } else {
+        lines.push(`<b>Weak in ${count} of ${years} clear years</b>`,
+          count >= PIXEL_WEAK_YEARS ? "persistent, worth scouting"
+            : "once or twice: weather or a pass artefact");
+      }
+    }
+    if (PIXEL.raster && rec.soil && rec.soil.units) {
+      const unit = rec.soil.units[PIXEL.raster.data[offset] - 1];
+      if (unit) {
+        lines.push(esc(unit.name + (unit.drainage ? ` · ${unit.drainage.toLowerCase()}` : "")));
+      }
+    }
+    tip.innerHTML = lines.join("<br>");
+    const box = map.getBoundingClientRect();
+    const left = event.clientX - box.left + 12;
+    const top = event.clientY - box.top + 12;
+    tip.style.left = `${Math.max(2, Math.min(left, box.width - 190))}px`;
+    tip.style.top = `${Math.max(2, Math.min(top, box.height - 74))}px`;
+    tip.hidden = false;
+  });
+  canvas.addEventListener("mouseleave", () => { tip.hidden = true; });
+}
+
+/* Exact merged 10 m cells, in lon/lat. The grid is already the data's own
+   resolution, so an export that follows cell edges is the geometry the
+   analysis actually used — no contour smoothing to imply a precision the
+   pixels do not have. */
+function pixelExport() {
+  const rec = pixelRecord(PIXEL.field);
+  if (!rec || !rec.available || !PIXEL.decoded) return;
+  const n = rec.frame.n;
+  const frame = rec.frame;
+  const src = PIXEL.decoded.data;
+  const consistency = PIXEL.layer === "consistency";
+  const scene = pixelScene(rec);
+  const isWeak = (x, y) => {
+    const offset = (y * n + x) * 4;
+    if (!src[offset + 3]) return false;
+    return consistency ? src[offset] >= PIXEL_WEAK_YEARS : src[offset + 1] === 1;
+  };
+
+  // Greedy merge: horizontal runs, then runs that repeat on the next row.
+  const rects = [];
+  let open = new Map();
+  for (let y = 0; y < n; y += 1) {
+    const next = new Map();
+    let start = -1;
+    for (let x = 0; x <= n; x += 1) {
+      const on = x < n && isWeak(x, y);
+      if (on && start < 0) start = x;
+      if (!on && start >= 0) {
+        const key = `${start}:${x}`;
+        const existing = open.get(key);
+        if (existing) {
+          existing.y1 = y + 1;
+          next.set(key, existing);
+        } else {
+          const rect = {x0: start, x1: x, y0: y, y1: y + 1};
+          rects.push(rect);
+          next.set(key, rect);
+        }
+        start = -1;
+      }
+    }
+    open = next;
+  }
+  if (!rects.length) {
+    const caption = document.getElementById("pixel-caption");
+    caption.innerHTML = caption.innerHTML
+      + ` <b>Nothing to export: this layer has no weak cells.</b>`;
+    return;
+  }
+
+  const RADIUS = 6378137;
+  const lonAt = x => ((frame.west + x * frame.px) / RADIUS) * 180 / Math.PI;
+  const latAt = y => {
+    const northing = frame.north - y * frame.px;
+    return (2 * Math.atan(Math.exp(northing / RADIUS)) - Math.PI / 2) * 180 / Math.PI;
+  };
+  const round = value => Math.round(value * 10000000) / 10000000;
+
+  let acres = 0;
+  const features = rects.map(rect => {
+    const cellAcres = (rect.x1 - rect.x0) * (rect.y1 - rect.y0) * frame.cell_acres;
+    acres += cellAcres;
+    const west = round(lonAt(rect.x0));
+    const east = round(lonAt(rect.x1));
+    const north = round(latAt(rect.y0));
+    const south = round(latAt(rect.y1));
+    return {
+      type: "Feature",
+      properties: {field_id: PIXEL.field, acres: Math.round(cellAcres * 1000) / 1000},
+      geometry: {type: "Polygon", coordinates: [[
+        [west, south], [east, south], [east, north], [west, north], [west, south]
+      ]]}
+    };
+  });
+
+  const document_ = {
+    type: "FeatureCollection",
+    properties: {
+      field_id: PIXEL.field,
+      layer: consistency ? "multi-year persistent weak" : "below the field median",
+      scene: consistency
+        ? `peak scenes ${rec.consistency.span[0]}-${rec.consistency.span[1]}`
+        : scene.date,
+      threshold: consistency
+        ? `NDVI < 0.9 x that year's field median in ${PIXEL_WEAK_YEARS}+ years`
+        : "NDVI < 0.9 x the field median of that scene",
+      method: "Sentinel-2 L2A red/NIR, 10 m, polygon- and SCL-cloud-masked, "
+        + "pixels merged into axis-aligned boxes on the Web Mercator frame",
+      cell_m: frame.cell_m,
+      acres: Math.round(acres * 10) / 10,
+      features: features.length,
+      crs: "EPSG:4326",
+      generated: new Date().toISOString().slice(0, 10)
+    },
+    features
+  };
+
+  const name = consistency
+    ? `${PIXEL.field}_persistent_weak_${rec.consistency.span[0]}-${rec.consistency.span[1]}.geojson`
+    : `${PIXEL.field}_weak_${scene.date}.geojson`;
+  const blob = new Blob([JSON.stringify(document_)], {type: "application/geo+json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+
+  document.getElementById("pixel-caption").innerHTML +=
+    ` <b>Exported ${features.length} areas totalling ${fmt(acres, 1)} ac to ${esc(name)}.</b>`;
+}
+
+function wirePixelControls() {
+  document.getElementById("pixel-modes").addEventListener("click", event => {
+    const button = event.target.closest("button[data-layer]");
+    if (!button) return;
+    PIXEL.layer = button.dataset.layer;
+    Array.prototype.forEach.call(
+      document.querySelectorAll("#pixel-modes button"),
+      other => other.setAttribute("aria-pressed", String(other === button))
+    );
+    document.getElementById("pixel-scene").disabled = PIXEL.layer === "consistency";
+    pixelDraw();
+  });
+  document.getElementById("pixel-scene").addEventListener("change", event => {
+    PIXEL.scene = event.target.value || null;
+    pixelDraw();
+  });
+  document.getElementById("pixel-soil").addEventListener("click", event => {
+    PIXEL.soil = !PIXEL.soil;
+    event.currentTarget.setAttribute("aria-pressed", String(PIXEL.soil));
+    const rec = pixelRecord(PIXEL.field);
+    if (!rec || !rec.available) return;
+    drawSoil(rec);
+    pixelCaption(rec, pixelScene(rec));
+  });
+  document.getElementById("pixel-export").addEventListener("click", pixelExport);
+  wirePixelHover();
+}
 /* ------------------------------------------------------------- selection */
 
 function traceFieldIds(divId) {
@@ -2068,6 +2826,7 @@ function render(year) {
   document.getElementById("map-zoom-in").addEventListener("click", () => mapZoomStep(1));
   document.getElementById("map-zoom-out").addEventListener("click", () => mapZoomStep(-1));
   document.getElementById("map-reset").addEventListener("click", resetMapView);
+  wirePixelControls();
 
   document.getElementById("sources").innerHTML =
     `<b>Sources:</b> ${meta.sources.map(esc).join("; ")}. Generated ${esc(meta.generated_at)}.`;

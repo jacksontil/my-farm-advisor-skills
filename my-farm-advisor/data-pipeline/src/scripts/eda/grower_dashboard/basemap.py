@@ -57,8 +57,9 @@ def fetch_basemap(
 ) -> dict | None:
     """Return ``{"data_uri", "extent"}`` for the given bounding box.
 
-    ``extent`` is in EPSG:3857, matching the projected polygon coordinates the
-    map figures use. The defaults reproduce the whole-farm mosaic; the
+    ``extent`` is ``(left, right, bottom, top)`` in EPSG:3857 — contextily's
+    order, which is *not* ``(west, south, east, north)``. Callers that store it
+    should name the edges rather than pass the tuple on. The defaults reproduce the whole-farm mosaic; the
     drill-down asks for smaller tiles (``max_pixels``) so ten field views do not
     outweigh the rest of the page.
     """

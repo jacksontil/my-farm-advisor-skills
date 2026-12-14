@@ -10,7 +10,7 @@ The generated dashboard lives in the runtime data root, not in this repository:
 
 ```text
 $DATA_PIPELINE_DATA_ROOT/data-pipeline/shared/eda/grower-dashboard/ia-grower/
-  ia-grower_dashboard.html          ~8.0 MB, one file; live imagery, offline fallback
+  ia-grower_dashboard.html          ~11.6 MB, one file; live imagery, 10 m pixel overlays, offline fallback
   ia-grower_dashboard_fields.csv    tidy per-field-year table
   ia-grower_dashboard_manifest.json inputs, QA, and the command that ran
 ```
@@ -54,9 +54,10 @@ cd "$DATA_PIPELINE_DATA_ROOT/data-pipeline/src"
 ```
 
 Requires `plotly>=6.0` in addition to the pipeline environment. The build fetches
-Esri World Imagery once to embed the offline basemap; at view time the page
-streams the same tiles for sharp imagery and falls back to that mosaic when the
-network is unavailable. Point `--grower` at any slug under
+Esri World Imagery once to embed the offline basemap and embeds one WebP per
+Sentinel-2 scene for the within-field view; at view time the page streams the
+same tiles for sharp imagery and falls back to that mosaic when the network is
+unavailable. Point `--grower` at any slug under
 `$DATA_PIPELINE_DATA_ROOT/data-pipeline/growers/` to build another grower's
 dashboard.
 

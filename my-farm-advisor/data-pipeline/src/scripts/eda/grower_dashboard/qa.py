@@ -157,6 +157,46 @@ def check_payload(payload: dict) -> dict:
                 }
             )
 
+    # The within-field panel is one record per field, stored once, and every
+    # available record must carry the three layers the panel draws. A missing
+    # overlay is a build fault, not a field with thin data.
+    pixels = meta.get("fieldpixels") or {}
+    rendered_fields = [
+        row["field_id"]
+        for block in (payload.get("years") or {}).values()
+        for row in block.get("field_summary", [])
+    ]
+    unavailable = []
+    incomplete = []
+    for field_id in sorted(set(rendered_fields)):
+        record = pixels.get(field_id)
+        if not record or not record.get("available"):
+            unavailable.append(field_id)
+            continue
+        scenes = record.get("scenes") or {}
+        overlays = [scene.get("overlay") for year in scenes.values() for scene in year]
+        if not overlays or not record.get("consistency", {}).get("overlay"):
+            incomplete.append(field_id)
+    checks.append(
+        {
+            "check": "within-field pixels",
+            "status": "pass" if pixels and not incomplete else "fail",
+            "detail": (
+                f"{len(pixels)} field records, {sum(len(y) for r in pixels.values() for y in (r.get('scenes') or {}).values())} scene overlays"
+                if pixels and not incomplete
+                else "missing overlays for " + ", ".join(incomplete or ["every field"])
+            ),
+        }
+    )
+    if unavailable:
+        warnings.append(
+            {
+                "check": "within-field coverage",
+                "status": "warn",
+                "detail": f"no pixel records for {', '.join(unavailable)}",
+            }
+        )
+
     failures = [item for item in checks if item["status"] == "fail"]
     return {
         "status": "pass" if not failures else "fail",

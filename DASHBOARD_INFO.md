@@ -416,6 +416,78 @@ scale the imagery inside the boundary — tile lines, ponded spots, residue,
 headlands — is the evidence, and a soil-colour wash would hide exactly what a
 scout is looking for.
 
+### 5.3a Inside the field
+
+Everything above describes the field as a point. This panel describes it as a
+place. It opens with the field and shows the field's own Sentinel-2 NDVI at the
+source **10 m** resolution, clipped to the boundary, on one fixed grid — so a
+pixel is the same spot in every scene of every year.
+
+The map holds the satellite image underneath and the measurement on top. Four
+layers sit on it:
+
+| Layer | What it shows | How it is computed |
+| --- | --- | --- |
+| NDVI | The selected scene's pixels, cloud-masked | Red/NIR with the same L2A BOA offset the field-level numbers use; SCL classes 3/8/9/10/11 masked per pixel; the legend states this scene's own range and median |
+| Zones | Below / near / above the field median | Each pixel against *that scene's* field median, ±10 %; acres, share, zone mean, and difference from the median |
+| Multi-year | Weakness that recurs | Each year's peak scene, the same test, counted; 3+ of 5 years is "persistent", fewer than 3 clear years is grey |
+| Soil units | SSURGO map units inside the field | Dissolved by `mukey`, clipped to the polygon, merged boundaries, labels with name, drainage class, and organic matter |
+
+The scene picker lists every clear scene of the selected year, each with its
+field median, and defaults to the year's peak — the same peak the field-level
+ranking reports, so the two views cannot disagree about which scene represents a
+year. Changing the crop year moves the picker to that year's peak and leaves the
+multi-year layer alone, because it spans all five.
+
+Three choices make the numbers trustworthy, and each cost something:
+
+- **Weakness is relative, per scene.** A pixel is weak when it is more than 10 %
+  below *that scene's* field median. A field that is uniformly mediocre reads as
+  uniform instead of half broken, and a late season does not turn every pixel
+  red. The price is that "weak" is not comparable across scenes; the zone table
+  and the caption carry the median so the reader can see what it was measured
+  against.
+- **Clouds are a veil, not a zero.** A masked pixel shows a light grey veil in
+  the NDVI and zone layers and carries no value at all. Averaging a cloud in as
+  low NDVI is exactly the error this panel exists to avoid.
+- **Persistence, not one bad year.** One year below the median is as often
+  weather, a late pass, or a mosaic seam as it is soil. On this farm it is also
+  the commonest state: 100 of 598 acres of `ia-csb-6` were weak once, 14 acres
+  three or more times. The multi-year layer paints the 14.
+
+**The notes read the layers against each other.** For each persistent zone they
+name the position and acres ("north-west ~9 ac"), the shortfall, the recurrence
+("in 4 of 4 years"), and whether the weakness concentrates on a soil map unit.
+That last test is a comparison, not an overlap: a large unit always covers a
+large zone, so the number that matters is the unit's share of persistent
+weakness against the field's (3 % vs 2 % here — no concentration, and the note
+says so). Every note ends with a suggested action, and the panel closes with the
+caveat: 10 m pixels, cloud gaps, five years, association rather than cause.
+
+**Export** writes the weak cells of the layer on screen as GeoJSON in EPSG:4326:
+the scene's below-median cells, or the persistent ones. Adjacent cells are
+merged into exact rectangles, so a variable-rate prescription or a sampling plan
+follows the grid the analysis used. On `ia-csb-6` the persistent layer exports 63
+areas totalling 13.8 ac; declared acres, the sum of feature acres, and the true
+union area all read 13.8.
+
+**The payload is one image per scene.** A lossless WebP carries three channels:
+
+| Channel | Meaning |
+| --- | --- |
+| red | NDVI level 1-8, stretched over that scene's p2-p98; 0 = no value |
+| green | zone at full precision: 0 none, 1 below, 2 near, 3 above |
+| alpha | 255 measured, 120 inside the field without a usable pixel, 0 outside |
+
+That is ~6 KB per scene, 2.5 MB for the farm's 408 scenes. The zones are
+computed from the raw floats in Python, so the 8-bit display level never decides
+a class — and the page paints all three layers from the one decode, which is why
+switching layers is instant and why the panel works in a downloaded file.
+
+Eight levels, not thirty-two: at 10 m the scene-to-scene noise is 0.02-0.03
+NDVI, so finer steps would draw structure the measurement does not contain. The
+page costs what it costs: the dashboard is 11.6 MB, 5.1 MB gzipped, up from 8.0.
+
 ### 5.4 Crop history
 
 One row per CDL year: crop, peak NDVI, peak date, with the year on screen
@@ -471,10 +543,10 @@ value is the modal class, not an averaged number that would mean nothing.
 ### 5.8 What the drill-down does not do
 
 It does not change any number: risk, soil score, and findings are computed once
-per year and shared by every panel. It does not add a layer: the curve uses the
-scenes already read for the peak ranking, and the weather uses the field's own
-`daily_weather.csv`. It does not claim more precision than the data has — see
-the limits in §7.
+per year and shared by every panel. The pixel view adds layers but not a new
+verdict: it locates a zone to walk, and the notes say "soil-test this before
+treating it" rather than prescribing anything. It does not claim more precision
+than the data has — see the limits in §7.
 
 ---
 
@@ -625,6 +697,17 @@ irrigation** — an early version did, and it was wrong.
   measured plateau.
 - **The drill-down does not add data.** It re-presents the same scenes, weather,
   soil, and CDL that the farm view uses. A prettier curve is not more evidence.
+- **A 10 m pixel is still a mixture.** Within-field pixels at 10 m are one
+  Sentinel-2 cell each, mixing soil, crop, row, and residue. The panel locates a
+  zone worth walking; it does not replace walking it, and the notes say
+  "soil-test this zone" rather than prescribing a rate.
+- **Weakness is relative to that scene.** A pixel is judged against the field's
+  own median for the same scene, not against an absolute NDVI. A field that is
+  uniformly poor reads as uniform — which is the intended behaviour, and the
+  reason the caption prints the median and range it was measured against.
+- **Recurrence is five years, and five years is a sample.** The multi-year layer
+  requires three of five; 2021 and 2023 were dry and 2024 wet, so a spot that is
+  weak only in wet years needs two more wet years before its count is stable.
 - **A month is a handful of passes, sometimes one.** A month with no clear pass
   is grey, not zero, and a single late pass reads lower than an early one even
   in a healthy field. Pass timing moves the monthly value as much as the crop
@@ -661,16 +744,17 @@ provenance of the artifact, not incidental.
 
 ### What the AI produced
 
-- The `grower_dashboard` package — 15 modules covering payload assembly, NDVI
+- The `grower_dashboard` package — 16 modules covering payload assembly, NDVI
   aggregation, weather summaries, the soil score, risk ranking, findings
   generation, figures, the embedded basemaps, the field drill-down, the NDVI
-  curve maths, the month view, the static-site publisher, and the HTML shell.
-- 48 offline tests in `test_grower_dashboard.py` (110 total across the dashboard
+  curve maths, the month view, the within-field pixel analysis, the static-site
+  publisher, and the HTML shell.
+- 56 offline tests in `test_grower_dashboard.py` (118 total across the dashboard
   and pipeline suites).
 - The subskill documentation: `GUIDE.md`, `references/methods.md`,
   `references/soil-health-score.md`, `references/dashboard-spec.md`.
-- The rendered 7.6 MB dashboard for `ia-grower`, 2021–2025, with the drill-down
-  and the month view.
+- The rendered 11.6 MB dashboard for `ia-grower`, 2021–2025, with the drill-down,
+  the month view, and the within-field pixel view.
 - This document.
 
 ### What was reviewed and changed by hand
@@ -705,6 +789,13 @@ trusting the summary:
 | The map ignored the mouse wheel | Plotly turns MapLibre's own scroll handler off and zooms the camera itself, so the figure needs `scrollZoom: true` |
 | A Plotly colorbar covered the map's right fifth on a phone | A colorbar reserves ~100 px of plot width; the scale is a legend under the map now, and MapLibre's attribution a caption (its overlay wrapped to two lines across the southern fields) |
 | Two hover labels appeared at once | Plotly's own label drew under the page's tooltip; `hovermode` is off on the map figures |
+| The within-field basemap drew nothing | contextily returns `extent` as (left, right, bottom, top), not (west, south, east, north); the payload now names each edge |
+| Soil units claimed 1.9x their acres | Area was measured on the Web Mercator plane, which inflates by 1/cos^2(lat) — 88 % at 43 N; areas are geodesic now and the units sum to the field |
+| The multi-year map painted the whole field | "Weak in 1 of 5 years" is nearly every pixel, so the layer looked uniformly broken; never-weak pixels are now transparent and the one-year wash is faint |
+| A clouded pixel punched a hole to the basemap | Alpha 0 meant both "outside the field" and "inside but no value"; inside-but-unmeasured is now 120 and paints a veil |
+| Every field wore a weak strip around its edge | The outer 10 m ring straddles the boundary, so it mixes crop and headland and reads low every year; that ring is excluded from the judgement (and still counted in the acres) |
+| A crop-year change silently emptied the multi-year layer | Scene directories were only discovered for the years being rendered, so the other years had no peak scene to count |
+| Zone acres and the export disagreed by 88 % | Same Mercator inflation, this time in the soil units; the pixel grid was already ground-metre and correct |
 
 ### How AI output was verified
 
@@ -720,7 +811,7 @@ trusting the summary:
   snow scenes), August (all fields in canopy) and October 2024 (ponding case),
   with the Play button stepped forward and the season view restored byte-for-
   byte. Console and page errors were captured, not ignored.
-- **Tests before claims.** The 48 dashboard tests and `./scripts/validate.sh`
+- **Tests before claims.** The 56 dashboard tests and `./scripts/validate.sh`
   run before commits; the validator gates skill layout, provenance, forbidden
   paths, and asset policy.
 - **Review-fix rounds recorded.** Four review rounds of corrections (the table

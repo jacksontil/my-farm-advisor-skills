@@ -87,11 +87,14 @@ ranking, weather panels, and generated findings. The month slider reads the
 season as of each month end — that month's NDVI on the map (grey where no clear
 pass), rain/GDD/hot days to date, and a risk ranking built only from scenes
 through that date. Selecting a field opens its drill-down — season NDVI against
-its own multi-year mean and the farm mean, a field-level satellite zoom, the
-2021–2025 crop history, the season weather storyline, its own monthly
-NDVI/rain/GDD, and soil components against the farm average. No server: the page
-embeds its payload, and its field map streams imagery when it can and falls back
-to an embedded mosaic when it cannot.
+its own multi-year mean and the farm mean, a field-level satellite zoom, a
+within-field view of the field's own Sentinel-2 NDVI at 10 m — relative zones,
+multi-year consistency, SSURGO map units, generated notes, and a GeoJSON export
+of the weak zones — the 2021–2025 crop history, the season weather storyline,
+its own monthly NDVI/rain/GDD, and soil components against the farm average. No
+server: the page embeds its payload and every pixel overlay, and its field map
+streams imagery when it can and falls back to an embedded mosaic when it
+cannot.
 
 **Live:** <https://dashboard.tillemafarms.com/> — the root is a generated
 index and the Iowa dashboard is at
