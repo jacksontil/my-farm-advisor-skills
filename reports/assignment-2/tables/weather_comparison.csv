@@ -1,0 +1,5 @@
+metric,unit,illinois,iowa,nebraska,test,p_value,effect,read
+"May-Sep precipitation, mean",mm,450.5,487.9,403.0,Kruskal-Wallis,7.70e-05,epsilon² = 0.13,NE is lower on average. IA-IL p = 0.733; NE vs IL/IA p below 0.001. In 2025 NE was wetter than IL.
+"May-Sep precipitation, median",mm,441.3,447.9,379.0,descriptive,—,—,The median shows the same ordering as the mean.
+"Growing-season GDD, mean","°C·day (base 10, cap 30)","1,754","1,660","1,882",Kruskal-Wallis,3.21e-27,epsilon² = 0.82,NE accumulates the most heat; every pairwise comparison is significant.
+Mean daily temperature,°C,21.5,20.9,22.9,Kruskal-Wallis,4.59e-24,epsilon² = 0.72,NE is the warmest; every pairwise comparison is significant.

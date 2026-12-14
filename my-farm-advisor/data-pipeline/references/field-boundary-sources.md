@@ -38,6 +38,27 @@ area_ha_est, crop, area_acres` (+ `source`, and source-specific ids like
 * `--bbox` on ALL ingest scripts is `S W N E`. Getting the order wrong scans
   the whole state — sanity-check county names against the farm's state before
   accepting fields.
+* **Write `state_fips`** (`--state-fips 17|19|31|...`) and prefer
+  `--county-name` so adjacent counties in the same bbox window never leak in.
+  Downstream CDL routing reads `state_fips` first, then the postal `state`,
+  and fails loudly when both are absent (it never defaults to Iowa).
+
+### Expanding an existing farm (`--append`)
+
+Adding fields without rebuilding the farm:
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=... AG_GROWER_SLUG=... AG_FARM_SLUG=...
+python scripts/ingest/download_csb_fields.py \
+  --bbox S W N E --min-area-ha 40 --max-fields 7 \
+  --field-prefix il-csb- --county-name Iroquois --state IL --state-fips 17 \
+  --append
+```
+
+`--append` keeps the existing boundary and inventory, skips CSB ids already
+present on the farm (dedupe by `csb_id`), and continues slug numbering after
+the highest existing suffix (`il-csb-4..10`). Candidates are sorted by polygon
+area (descending) then CSB id, so repeated runs are deterministic.
 
 ## AU / ON / EU / anywhere OSM maps farms — Overpass (`download_osm_fields.py`)
 

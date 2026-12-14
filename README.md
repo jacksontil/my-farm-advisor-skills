@@ -14,6 +14,8 @@ read `SKILL.md` / `AGENTS.md` files can use it.
 | 🌱 `my-farm-breeding-trial-management` | Initial stab — expanding | Trial design, fieldbooks, germplasm, selection, crossing, field-boundary-aware trial placement | [`SKILL.md`](my-farm-breeding-trial-management/SKILL.md) |
 | 🧬 `my-farm-qtl-analysis` | Initial stab — expanding | GWAS, eQTL, classical QTL, VCF/SNP QC, population structure, genomic prediction, genetics reporting | [`SKILL.md`](my-farm-qtl-analysis/SKILL.md) |
 
+**Assignment 2 report:** the one-time field-level EDA report is at [`reports/assignment-2/index.html`](reports/assignment-2/index.html).
+
 **Why this ordering is deliberate:** the data pipeline is the keystone — you
 need trustworthy field data before trial analytics or genotype-by-phenotype
 analysis can say anything. The advisor skill and its pipelines get built out
@@ -21,6 +23,97 @@ first so the breeding and QTL skills can grow into that foundation later with
 more power behind them. Expect the 🌱 and 🧬 trees to expand the most over the
 coming releases; their current examples are real and runnable, just fewer than
 what's coming.
+
+## Assignment 3 — field-season storylines
+
+**Skill:** `my-farm-advisor` → [`field-season storyline`](my-farm-advisor/eda/eda-field-season-storyline/GUIDE.md),
+code in `my-farm-advisor/data-pipeline/src/scripts/eda/field_season_storyline/`.
+One PNG per field-year with four panels on a shared Mar 1 – Nov 30 axis:
+Sentinel-2 NDVI, daily precipitation, Tmax/Tmin with hot-day and frost
+shading, and cumulative GDD. Each image has an events JSON/CSV beside it
+(thresholds, detected events, caption); see
+[`reports/assignment-3/README.md`](reports/assignment-3/README.md).
+
+**Field:** `ia-csb-3`, Iowa, Kossuth County, 661.9 ac. Crop is the dominant
+CDL class for each year:
+
+| Year | CDL crop | Dashboard |
+| --- | --- | --- |
+| 2021 | Soybeans | [`ia-csb-3_2021_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2021_season.png) |
+| 2022 | Corn | [`ia-csb-3_2022_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2022_season.png) |
+| 2023 | Soybeans | [`ia-csb-3_2023_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2023_season.png) |
+| 2024 | Corn | [`ia-csb-3_2024_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2024_season.png) |
+| 2025 | Soybeans | [`ia-csb-3_2025_season.png`](reports/assignment-3/ia-csb-3/ia-csb-3_2025_season.png) |
+
+**Inputs** under `$DATA_PIPELINE_DATA_ROOT/data-pipeline/`:
+`growers/ia-grower/farms/ia-farm/boundary/field_boundaries.geojson`,
+`fields/ia-csb-3/weather/daily_weather.csv`,
+`fields/ia-csb-3/satellite/sentinel/<year>/` red/NIR/SCL bands,
+`derived/tables/ia_<year>_cdl.csv` (2019–2023), and
+`shared/cdl/rasters/CDL_<year>_19.tif` (2024–2025).
+
+**Metrics:** precipitation total, heavy-rain days ≥ 25 mm, hot days ≥ 32 °C,
+frost days ≤ 0 °C, and May–Sep dry spells ≥ 14 days. GDD is the capped average
+with base 50 °F / cap 86 °F (10 / 30 °C), accumulating from Jan 1; each GDD
+panel shows the Mar–Nov total and the May–Sep total that reconciles with
+Assignment 2.
+
+**Rerun:**
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime
+cd "$DATA_PIPELINE_DATA_ROOT/data-pipeline/src"
+"$DATA_PIPELINE_DATA_ROOT/data-pipeline/.venv/bin/python" \
+  -m scripts.eda.field_season_storyline \
+  --field-id ia-csb-3 --years 2021-2025 \
+  --output-dir /path/to/repo/reports/assignment-3/ia-csb-3
+```
+
+**Limitations:** 2019–2020 Sentinel scenes were never acquired, so those years
+are not rendered. There are at most nine clear scenes per year, not a daily
+series. NDVI is recomputed from the red/NIR bands with the L2A BOA offset for
+2022+ and masked to the field polygon — the stored `*_ndvi.tif` is buffered and
+reads about 0.2 low on 2022+ scenes. CDL is a 30 m majority label, weather is
+NASA POWER gridded data, and none of this supports yield, soil, or irrigation
+claims.
+
+## Final project — grower dashboard
+
+**Skill:** `my-farm-advisor` → [`grower dashboard`](my-farm-advisor/eda/eda-grower-dashboard/GUIDE.md),
+code in `my-farm-advisor/data-pipeline/src/scripts/eda/grower_dashboard/`.
+One self-contained HTML page per grower: every field on one map, crop-year and
+field dropdowns, a Mar–Nov month slider with a Play button, soil health, risk
+ranking, weather panels, and generated findings. The month slider reads the
+season as of each month end — that month's NDVI on the map (grey where no clear
+pass), rain/GDD/hot days to date, and a risk ranking built only from scenes
+through that date. Selecting a field opens its drill-down — season NDVI against
+its own multi-year mean and the farm mean, a field-level satellite zoom, a
+within-field view of the field's own Sentinel-2 NDVI at 10 m — relative zones,
+multi-year consistency, SSURGO map units, generated notes, and a GeoJSON export
+of the weak zones — the 2021–2025 crop history, the season weather storyline,
+its own monthly NDVI/rain/GDD, and soil components against the farm average. No
+server: the page embeds its payload and every pixel overlay, and its field map
+streams imagery when it can and falls back to an embedded mosaic when it
+cannot.
+
+**Live:** <https://dashboard.tillemafarms.com/> — the root is a generated
+index and the Iowa dashboard is at
+<https://dashboard.tillemafarms.com/ia-grower/>. Republish after a rebuild with
+`./scripts/publish-grower-dashboard.sh`; it validates the artifact, stages the
+site, ships it through the Dokploy drop-deployment API, and checks the live
+URLs. The site is public (`robots.txt` only keeps search engines out).
+
+**Prototype:** `ia-grower`, Iowa, Kossuth County, 10 fields, 6,409.2 ac,
+2021–2025, built from grower boundaries, Sentinel-2 NDVI, NASA POWER weather,
+SSURGO soil, and CDL crop labels.
+
+The write-up — dataset, section-by-section page guide, the 0–100 soil score
+formula with a worked example, the analysis of what the five years show, and
+the AI usage record — is [`DASHBOARD_INFO.md`](DASHBOARD_INFO.md). The rendered
+HTML is regenerated at runtime rather than tracked here, per
+[`ASSET_POLICY.md`](ASSET_POLICY.md); see
+[`reports/final-project/README.md`](reports/final-project/README.md) for the
+path and the build command.
 
 ## What the output looks like
 
@@ -160,6 +253,19 @@ The soil card generator ([`generate_ssurgo_cards.py`](my-farm-advisor/data-pipel
 still feeds the compact soil panel of the full-season field report; the standalone
 per-field soil figure is the USDA **texture triangle** above — sand/silt/clay lives in
 the triangle, not in bar charts of unrelated numbers side by side.
+
+### Grower field map — one browser view per grower
+
+The pipeline already writes a poster per field and an HTML report per farm.
+[`generate_grower_webmap.py`](my-farm-advisor/data-pipeline/src/scripts/reporting/generate_grower_webmap.py)
+adds the grower-scoped view: one small HTML file with **every field on every
+farm**, drawn over keyless Esri World Imagery, with zoom/pan, click-through
+grower/farm/field metadata, crop-colored polygons, and a sidebar that zooms to a
+field or a farm. Only boundary geometry (six-decimal coordinates) and compact
+metadata are embedded — basemap tiles load at view time, so there is no imagery,
+raster, or data bundle inside the file. Boundaries must be EPSG:4326 / CRS84;
+anything else fails loudly instead of being silently misplaced. Contract and
+commands: [`grower-webmap/README.md`](my-farm-advisor/data-pipeline/grower-webmap/README.md).
 
 ### Per-year crop classification anywhere — keyless satellite imagery
 

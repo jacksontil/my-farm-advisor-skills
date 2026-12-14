@@ -346,6 +346,91 @@ This skill is the main farm-specific intelligence layer. The rest of the reposit
 - Sentinel-2 workflows: [`imagery/sentinel2-imagery/GUIDE.md`](imagery/sentinel2-imagery/GUIDE.md)
 - Weather workflows: [`weather/nasa-power-weather/GUIDE.md`](weather/nasa-power-weather/GUIDE.md)
 
+## Assignment 2 field-level EDA report
+
+The one-time report is [`../reports/assignment-2/index.html`](../reports/assignment-2/index.html).
+It is produced by the reusable [`eda-field-level`](eda/eda-field-level/GUIDE.md)
+subskill, whose executable package lives in
+[`data-pipeline/src/scripts/eda/field_level/`](data-pipeline/src/scripts/eda/field_level/).
+The subskill writes 8 static PNG figures, the summary/test/QA tables, and a
+manifest to `${DATA_PIPELINE_DATA_ROOT}/data-pipeline/shared/eda/assignment2/`;
+the report copies only the figures and curated tables beside the HTML.
+
+## Grower dashboard
+
+One self-contained HTML page per grower: every field, one crop year at a time,
+with year and field switchers, a field map over embedded imagery, soil health,
+risk ranking, weather panels, and generated findings. A month slider runs from
+the full season through Mar–Nov and re-reads the page as of each month end —
+month NDVI on the map, rain/GDD/hot days to date, and an as-of risk ranking that
+uses only scenes through that date. Selecting a field — from the dropdown, the
+map, a chart, the monthly lines, or a table — opens its drill-down: season NDVI
+against its own multi-year mean, a field-level satellite zoom, crop history, the
+season weather storyline, its own monthly NDVI/rain/GDD, and soil components
+against the farm average. The drill-down also opens the field up: its own
+Sentinel-2 NDVI pixel by pixel at 10 m, relative zones, a multi-year consistency
+layer, SSURGO map units, notes that compare the three, and a GeoJSON export of
+the weak zones. The main map streams Esri imagery and zooms, pans, and resets;
+without a network it falls back to a mosaic embedded at build time, and says so.
+Full contract in
+[`eda/eda-grower-dashboard/GUIDE.md`](eda/eda-grower-dashboard/GUIDE.md).
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/path/to/my-farm-advisor-runtime
+cd "$DATA_PIPELINE_DATA_ROOT/data-pipeline/src"
+
+"$DATA_PIPELINE_DATA_ROOT/data-pipeline/.venv/bin/python" \
+  -m scripts.eda.grower_dashboard \
+  --grower ia-grower \
+  --years 2021-2025
+```
+
+**Choosing a grower.** `--grower` takes a grower slug that must exist as
+`growers/<slug>/` under `$DATA_PIPELINE_DATA_ROOT/data-pipeline/`; the farm and
+its fields are discovered from that tree. `--years` accepts a range
+(`2021-2025`) or a list (`2023,2025`), and the page's dropdown defaults to the
+latest year. Fields missing a layer still appear on the map and in the KPIs;
+they are excluded from the scored panels and listed under "Data gaps".
+
+**Output.** Written under
+`$DATA_PIPELINE_DATA_ROOT/data-pipeline/shared/eda/grower-dashboard/<grower>/`,
+never into the repository and never inside the grower directory:
+
+| File | Contents |
+| --- | --- |
+| `<grower>_dashboard.html` | the dashboard, self-contained |
+| `<grower>_dashboard_fields.csv` | tidy per-field-year table |
+| `<grower>_dashboard_manifest.json` | inputs, QA, and the command that ran |
+
+**Dependencies.** `plotly>=6.0` on top of the pipeline environment (`pandas`,
+`numpy`, `rasterio`, `shapely`, `pyproj`). SSURGO and Sentinel scenes are
+needed for the scored panels; the CDL table or raster supplies the crop label.
+
+**Publishing.** The built page is hosted at
+**https://dashboard.tillemafarms.com/** — the root is a generated index and
+`ia-grower` lives at `/ia-grower/`. After a rebuild, one command stages every
+rendered grower into a static site, validates the artifacts, ships them to the
+Dokploy application `dashboards-web` through the drop-deployment API, and
+checks the live URLs:
+
+```bash
+./scripts/publish-grower-dashboard.sh            # publish every grower
+./scripts/publish-grower-dashboard.sh --dry-run  # validate and stage only
+./scripts/publish-grower-dashboard.sh --grower ia-grower
+```
+
+Nothing generated is committed: the HTML, the staged site, and the zip all stay
+under `$DATA_PIPELINE_DATA_ROOT` or a temporary directory. Credentials live in
+`~/.config/my-farm-advisor/publish.env` (`chmod 600`), never in the repo:
+`DOKPLOY_URL`, `DOKPLOY_API_KEY`, and optionally `DASHBOARD_HOST`,
+`DASHBOARD_PROJECT`, `DASHBOARD_APPLICATION`. The site is public — `robots.txt`
+keeps search engines out, but it is not access control. Contract and refusal
+rules: [`eda/eda-grower-dashboard/GUIDE.md`](eda/eda-grower-dashboard/GUIDE.md#publishing).
+
+The page is responsive: at phone width the cards stack, wide tables scroll
+inside their card, the month slider spans the screen, and both maps keep their
+true aspect instead of zooming out.
+
 ## Data and Runtime Notes
 
 - This skill suite ships large supporting examples and shared data assets.

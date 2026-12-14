@@ -1,0 +1,226 @@
+{
+  "field_id": "ia-csb-3",
+  "year": 2025,
+  "grower": {
+    "slug": "ia-grower",
+    "name": "ia-grower"
+  },
+  "farm": {
+    "slug": "ia-farm",
+    "name": "Iowa Demo Farm"
+  },
+  "location": {
+    "state": "IA",
+    "county": "Kossuth",
+    "state_fips": "19"
+  },
+  "area_acres": 661.9,
+  "crop": {
+    "code": 5,
+    "name": "Soybeans",
+    "purity_pct": 90.9,
+    "source": "CDL raster",
+    "pixel_count": 2696,
+    "year": 2025
+  },
+  "window": {
+    "start": "2025-03-01",
+    "end": "2025-11-30",
+    "days": 275,
+    "reconciliation_window": {
+      "start": "2025-05-01",
+      "end": "2025-09-30"
+    }
+  },
+  "params": {
+    "gdd_base_c": 10.0,
+    "gdd_cap_c": 30.0,
+    "gdd_base_f": 50.0,
+    "gdd_cap_f": 86.0,
+    "heavy_rain_mm": 25.0,
+    "hot_day_c": 32.0,
+    "frost_c": 0.0,
+    "dry_spell_days": 14,
+    "dry_spell_mm": 1.0,
+    "greenup_delta": 0.08,
+    "decline_delta": 0.06,
+    "dip_delta": 0.05
+  },
+  "summary": {
+    "days": 275,
+    "precip_mm": 882,
+    "gdd": 1976,
+    "gdd_may_sep": 1637,
+    "precip_may_sep_mm": 625,
+    "tmean_c": 14.7,
+    "tmax_max_c": 35.8,
+    "tmax_max_date": "2025-06-21",
+    "tmin_min_c": -11.2,
+    "tmin_min_date": "2025-03-06",
+    "hot_days": 6,
+    "frost_days": 47,
+    "heavy_rain_days": 6,
+    "ndvi_scenes": 9,
+    "ndvi_peak": 0.931,
+    "ndvi_peak_date": "2025-08-26"
+  },
+  "events": [
+    {
+      "type": "heavy_rain",
+      "start": "2025-03-04",
+      "end": "2025-03-04",
+      "days": 1,
+      "value": 28.29,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "28 mm rain on Mar 04"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2025-06-03",
+      "end": "2025-06-03",
+      "days": 1,
+      "value": 37.79,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "38 mm rain on Jun 03"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2025-07-05",
+      "end": "2025-07-05",
+      "days": 1,
+      "value": 47.2,
+      "unit": "mm",
+      "severity": "high",
+      "label": "47 mm rain on Jul 05"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2025-07-19",
+      "end": "2025-07-19",
+      "days": 1,
+      "value": 31.03,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "31 mm rain on Jul 19"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2025-07-23",
+      "end": "2025-07-23",
+      "days": 1,
+      "value": 33.73,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "34 mm rain on Jul 23"
+    },
+    {
+      "type": "heavy_rain",
+      "start": "2025-07-29",
+      "end": "2025-07-29",
+      "days": 1,
+      "value": 25.9,
+      "unit": "mm",
+      "severity": "moderate",
+      "label": "26 mm rain on Jul 29"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2025-06-20",
+      "end": "2025-06-22",
+      "days": 3,
+      "value": 35.75,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "3-day heat spell from Jun 20, peak 35.8 °C"
+    },
+    {
+      "type": "hot_spell",
+      "start": "2025-07-03",
+      "end": "2025-07-04",
+      "days": 2,
+      "value": 33.52,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "2-day heat spell from Jul 03, peak 33.5 °C"
+    },
+    {
+      "type": "hottest_day",
+      "start": "2025-06-21",
+      "end": "2025-06-21",
+      "days": 1,
+      "value": 35.75,
+      "unit": "°C",
+      "severity": "moderate",
+      "label": "hottest day Jun 21 at 35.8 °C"
+    },
+    {
+      "type": "last_spring_frost",
+      "start": "2025-04-19",
+      "end": "2025-04-19",
+      "days": 1,
+      "value": -0.55,
+      "unit": "°C",
+      "severity": "info",
+      "label": "last spring frost Apr 19 (-0.5 °C)"
+    },
+    {
+      "type": "first_fall_frost",
+      "start": "2025-11-07",
+      "end": "2025-11-07",
+      "days": 1,
+      "value": -0.03,
+      "unit": "°C",
+      "severity": "info",
+      "label": "first fall frost Nov 07 (0.0 °C)"
+    },
+    {
+      "type": "dry_spell",
+      "start": "2025-05-02",
+      "end": "2025-05-18",
+      "days": 17,
+      "value": 17.0,
+      "unit": "days",
+      "severity": "moderate",
+      "label": "17-day dry spell from May 02 to May 18"
+    },
+    {
+      "type": "ndvi_peak",
+      "start": "2025-08-26",
+      "end": "2025-08-26",
+      "days": 1,
+      "value": 0.931,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "NDVI peak 0.93 on Aug 26"
+    },
+    {
+      "type": "ndvi_greenup",
+      "start": "2025-07-14",
+      "end": "2025-07-14",
+      "days": 1,
+      "value": 0.484,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "rapid green-up 0.36 to 0.84 by Jul 14"
+    },
+    {
+      "type": "ndvi_decline",
+      "start": "2025-09-27",
+      "end": "2025-09-27",
+      "days": 1,
+      "value": -0.623,
+      "unit": "NDVI",
+      "severity": "info",
+      "label": "NDVI fell 0.93 to 0.31 by Sep 27"
+    }
+  ],
+  "caption": "882 mm fell from Mar 1 to Nov 30, including 6 days of 25 mm or more, the heaviest 47 mm on Jul 05. 6 days reached 32 °C or more, peaking at 35.8 °C on Jun 21. The longest dry spell ran 17 days, May 02 to May 18. NDVI peaked at 0.93 on Aug 26 and was 0.16 at the last scene on Nov 04.",
+  "sources": {
+    "boundary": "growers/ia-grower/farms/ia-farm/boundary/field_boundaries.geojson",
+    "weather": "growers/ia-grower/farms/ia-farm/fields/ia-csb-3/weather/daily_weather.csv",
+    "ndvi_dir": "growers/ia-grower/farms/ia-farm/fields/ia-csb-3/satellite/sentinel/2025",
+    "crop": "CDL raster"
+  }
+}

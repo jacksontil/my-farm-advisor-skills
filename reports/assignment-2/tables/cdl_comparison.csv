@@ -1,0 +1,4 @@
+grower,state,corn_pct,soy_pct,other_pct,continuous_corn_fields,corn_soy_fields,mean_distinct_dominant,mean_entropy_bits,min_purity_pct
+Illinois,IL,59.7,39.6,0.7,1,9,1.9,0.947,95.0
+Iowa,IA,46.2,53.4,0.4,0,10,2.0,1.003,96.4
+Nebraska,NE,65.7,34.0,0.3,3,7,1.7,0.678,87.0

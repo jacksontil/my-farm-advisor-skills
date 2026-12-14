@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from lib.runtime_paths import resolve_runtime_paths
+from lib.us_states import state_from_geojson_document
 
 
 _RUNTIME_PATHS = resolve_runtime_paths()
@@ -102,6 +103,26 @@ def ensure_skill_path(skill_name: str) -> Path:
     if resolved not in sys.path:
         sys.path.insert(0, resolved)
     return skill_path
+
+
+def _infer_farm_state(farm: Path, existing_state: str = "") -> str:
+    """Resolve the farm's USPS state from its boundary, then existing metadata.
+
+    Boundary ingestion writes ``state`` (postal) or at least ``state_fips``; a
+    farm.json default must never override that. Falls back to the existing
+    metadata value, then the legacy ``IA`` default for boundary-less scaffolds.
+    """
+    boundary = farm / "boundary" / "field_boundaries.geojson"
+    if boundary.exists():
+        try:
+            document = json.loads(boundary.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            document = {}
+        state = state_from_geojson_document(document)
+        if state:
+            return state
+    existing = str(existing_state or "").strip().upper()
+    return existing or "IA"
 
 
 def farm_root(grower_slug: str = DEFAULT_GROWER, farm_slug: str = DEFAULT_FARM) -> Path:
@@ -406,14 +427,30 @@ def ensure_canonical_data_tree(
     (farm / "derived" / "summaries").mkdir(parents=True, exist_ok=True)
     (farm / "derived" / "dashboards").mkdir(parents=True, exist_ok=True)
     (farm / "derived" / "tables").mkdir(parents=True, exist_ok=True)
+    existing_farm_meta: dict = {}
+    existing_farm_path = farm / "farm.json"
+    if existing_farm_path.exists():
+        try:
+            existing_farm_meta = json.loads(existing_farm_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            existing_farm_meta = {}
+    farm_state = _infer_farm_state(farm, str(existing_farm_meta.get("state") or ""))
+    existing_display_name = str(existing_farm_meta.get("display_name") or "").strip()
+    # Only a caller-supplied non-default name replaces the stored display name;
+    # routine refreshes must not rename "Illinois Demo Farm" to "Default Farm".
+    display_name = (
+        existing_display_name
+        if farm_name == DEFAULT_FARM_NAME and existing_display_name
+        else farm_name
+    )
     _write_json(
         farm / "farm.json",
         {
             "grower_slug": grower_slug,
             "farm_slug": farm_slug,
-            "display_name": farm_name,
-            "state": "IA",
-            "country": "US",
+            "display_name": display_name,
+            "state": farm_state,
+            "country": existing_farm_meta.get("country") or "US",
             "default_crs": "EPSG:4326",
             "notes": "Canonical farm metadata",
         },

@@ -15,6 +15,9 @@ coverage/
 countries.geojson
 states_usa.geojson
 
+# Rendered grower dashboard (regenerate at runtime; see ASSET_POLICY.md)
+reports/final-project/ia-grower_dashboard.html
+
 # Python cache
 __pycache__/
 *.pyc

@@ -1,0 +1,21 @@
+family,test,metric,n,n_groups,group_a,group_b,n_a,n_b,statistic,p_value,p_holm,effect_size,effect_size_name
+geometry,kruskal_wallis,area_acres,30,3.0,,,,,18.227096774193555,0.00011016311938397696,0.00033048935815193086,0.6285205784204674,epsilon_squared
+geometry,kruskal_wallis,polsby_popper,30,3.0,,,,,0.6683870967741825,0.71591520458376,1.0,0.02304783092324767,epsilon_squared
+geometry,kruskal_wallis,perimeter_area_m_per_ha,30,3.0,,,,,1.0864516129032182,0.5808714480330681,1.0,0.03746384872080063,epsilon_squared
+weather,kruskal_wallis,precip_mm,150,3.0,,,,,18.942898314436754,7.701971289763563e-05,7.701971289763563e-05,0.12713354573447486,epsilon_squared
+weather,kruskal_wallis,gdd,150,3.0,,,,,122.00397828524638,3.2149389494222454e-27,9.644816848266736e-27,0.8188186462097072,epsilon_squared
+weather,kruskal_wallis,tmean_c,150,3.0,,,,,107.47635761707281,4.589923803181888e-24,9.179847606363776e-24,0.7213178363561933,epsilon_squared
+correlation,spearman,area_acres vs distinct_dominant,30,,,,,,0.15860692422813255,0.4025192976393742,0.4025192976393742,0.15860692422813255,rho
+correlation,spearman,area_acres vs entropy_bits,30,,,,,,0.47230255839822033,0.008405739228553612,0.016811478457107225,0.47230255839822033,rho
+geometry,mann_whitney_posthoc,area_acres,20,2.0,ia-grower,il-grower,10,10,51.0,0.9698499769931556,0.9698499769931556,,
+geometry,mann_whitney_posthoc,area_acres,20,2.0,ia-grower,ne-grower,10,10,100.0,0.00018267179110955002,0.0005480153733286501,,
+geometry,mann_whitney_posthoc,area_acres,20,2.0,il-grower,ne-grower,10,10,97.0,0.00043963875262656454,0.0008792775052531291,,
+weather,mann_whitney_posthoc,precip_mm,100,2.0,ia-grower,il-grower,50,50,1300.0,0.7327462629308321,0.7327462629308321,,
+weather,mann_whitney_posthoc,precip_mm,100,2.0,ia-grower,ne-grower,50,50,1757.0,0.000469277141908899,0.000938554283817798,,
+weather,mann_whitney_posthoc,precip_mm,100,2.0,il-grower,ne-grower,50,50,1834.0,5.612638582129734e-05,0.00016837915746389202,,
+weather,mann_whitney_posthoc,gdd,100,2.0,ia-grower,il-grower,50,50,219.0,1.169867300081855e-12,1.169867300081855e-12,,
+weather,mann_whitney_posthoc,gdd,100,2.0,ia-grower,ne-grower,50,50,0.0,6.210914033317669e-18,1.8632742099953005e-17,,
+weather,mann_whitney_posthoc,gdd,100,2.0,il-grower,ne-grower,50,50,0.0,6.3175505574501e-18,1.8632742099953005e-17,,
+weather,mann_whitney_posthoc,tmean_c,100,2.0,ia-grower,il-grower,50,50,635.0,2.2440271903174847e-05,2.2440271903174847e-05,,
+weather,mann_whitney_posthoc,tmean_c,100,2.0,ia-grower,ne-grower,50,50,0.0,6.210914033317669e-18,1.8632742099953005e-17,,
+weather,mann_whitney_posthoc,tmean_c,100,2.0,il-grower,ne-grower,50,50,0.0,6.3175505574501e-18,1.8632742099953005e-17,,

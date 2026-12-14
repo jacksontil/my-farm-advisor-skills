@@ -29,6 +29,8 @@ fsspec[http]>=2024.3
 # Plotting / reporting
 matplotlib>=3.8
 seaborn>=0.13
+# Interactive grower dashboard: MapLibre raster layers need Plotly 6+.
+plotly>=6.0
 contextily>=1.6
 
 # General utilities

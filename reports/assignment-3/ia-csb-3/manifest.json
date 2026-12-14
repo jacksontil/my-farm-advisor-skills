@@ -1,0 +1,438 @@
+{
+  "skill": "field-season-storyline",
+  "version": "0.1.0",
+  "generated_at": "2026-12-04T02:38:34Z",
+  "command": "python -m scripts.eda.field_season_storyline --field-id ia-csb-3 --years 2021-2025 --output-dir ${OUTPUT_DIR}",
+  "data_root": "${DATA_PIPELINE_DATA_ROOT}/data-pipeline",
+  "field": {
+    "field_id": "ia-csb-3",
+    "grower_slug": "ia-grower",
+    "farm_slug": "ia-farm",
+    "state": "IA",
+    "state_fips": "19",
+    "county": "Kossuth",
+    "area_acres": 661.9,
+    "location": "Kossuth County, IA"
+  },
+  "params": {
+    "gdd_base_c": 10.0,
+    "gdd_cap_c": 30.0,
+    "gdd_base_f": 50.0,
+    "gdd_cap_f": 86.0,
+    "heavy_rain_mm": 25.0,
+    "hot_day_c": 32.0,
+    "frost_c": 0.0,
+    "dry_spell_days": 14,
+    "dry_spell_mm": 1.0,
+    "greenup_delta": 0.08,
+    "decline_delta": 0.06,
+    "dip_delta": 0.05
+  },
+  "years": [
+    {
+      "year": 2021,
+      "crop": {
+        "code": 5,
+        "name": "Soybeans",
+        "purity_pct": 98.8,
+        "source": "derived table",
+        "pixel_count": 2940,
+        "year": 2021
+      },
+      "summary": {
+        "days": 275,
+        "precip_mm": 638,
+        "gdd": 2046,
+        "gdd_may_sep": 1736,
+        "precip_may_sep_mm": 448,
+        "tmean_c": 15.2,
+        "tmax_max_c": 38.5,
+        "tmax_max_date": "2021-06-17",
+        "tmin_min_c": -8.3,
+        "tmin_min_date": "2021-11-25",
+        "hot_days": 37,
+        "frost_days": 53,
+        "heavy_rain_days": 3,
+        "ndvi_scenes": 9,
+        "ndvi_peak": 0.886,
+        "ndvi_peak_date": "2021-08-22"
+      },
+      "qa": [
+        {
+          "check": "boundary area cross-check",
+          "status": "PASS",
+          "detail": "stored 661.9 ac vs computed 661.9 ac (delta 0.03 ac)"
+        },
+        {
+          "check": "weather window completeness",
+          "status": "PASS",
+          "detail": "275/275 days in 2021-03-01..2021-11-30"
+        },
+        {
+          "check": "NDVI scene count",
+          "status": "PASS",
+          "detail": "9 usable scenes, 0 skipped"
+        },
+        {
+          "check": "NDVI polygon coverage",
+          "status": "PASS",
+          "detail": "minimum usable-pixel share 100.0% of the field polygon"
+        },
+        {
+          "check": "NDVI scene dates inside window",
+          "status": "PASS",
+          "detail": "0 scene(s) outside Mar 1-Nov 30"
+        },
+        {
+          "check": "crop purity",
+          "status": "PASS",
+          "detail": "Soybeans 98.8% of field pixels (derived table)"
+        },
+        {
+          "check": "cumulative GDD monotonic",
+          "status": "PASS",
+          "detail": "334 days, total 2,046 GDD"
+        },
+        {
+          "check": "NDVI computation",
+          "status": "PASS",
+          "detail": "red/nir bands, pre-2022 baseline (no BOA offset)"
+        },
+        {
+          "check": "hot-day count",
+          "status": "PASS",
+          "detail": "37 days with Tmax >= 32 C"
+        }
+      ],
+      "outputs": {
+        "png": "ia-csb-3_2021_season.png",
+        "events_json": "events/ia-csb-3_2021_events.json",
+        "events_csv": "events/ia-csb-3_2021_events.csv"
+      }
+    },
+    {
+      "year": 2022,
+      "crop": {
+        "code": 1,
+        "name": "Corn",
+        "purity_pct": 98.7,
+        "source": "derived table",
+        "pixel_count": 2934,
+        "year": 2022
+      },
+      "summary": {
+        "days": 275,
+        "precip_mm": 510,
+        "gdd": 1959,
+        "gdd_may_sep": 1714,
+        "precip_may_sep_mm": 360,
+        "tmean_c": 14.0,
+        "tmax_max_c": 38.8,
+        "tmax_max_date": "2022-08-02",
+        "tmin_min_c": -16.9,
+        "tmin_min_date": "2022-03-12",
+        "hot_days": 36,
+        "frost_days": 75,
+        "heavy_rain_days": 2,
+        "ndvi_scenes": 9,
+        "ndvi_peak": 0.882,
+        "ndvi_peak_date": "2022-08-04"
+      },
+      "qa": [
+        {
+          "check": "boundary area cross-check",
+          "status": "PASS",
+          "detail": "stored 661.9 ac vs computed 661.9 ac (delta 0.03 ac)"
+        },
+        {
+          "check": "weather window completeness",
+          "status": "PASS",
+          "detail": "275/275 days in 2022-03-01..2022-11-30"
+        },
+        {
+          "check": "NDVI scene count",
+          "status": "PASS",
+          "detail": "9 usable scenes, 0 skipped"
+        },
+        {
+          "check": "NDVI polygon coverage",
+          "status": "PASS",
+          "detail": "minimum usable-pixel share 100.0% of the field polygon"
+        },
+        {
+          "check": "NDVI scene dates inside window",
+          "status": "PASS",
+          "detail": "0 scene(s) outside Mar 1-Nov 30"
+        },
+        {
+          "check": "crop purity",
+          "status": "PASS",
+          "detail": "Corn 98.7% of field pixels (derived table)"
+        },
+        {
+          "check": "cumulative GDD monotonic",
+          "status": "PASS",
+          "detail": "334 days, total 1,961 GDD"
+        },
+        {
+          "check": "NDVI computation",
+          "status": "PASS",
+          "detail": "red/nir bands, L2A BOA offset -1000 applied"
+        },
+        {
+          "check": "hot-day count",
+          "status": "PASS",
+          "detail": "36 days with Tmax >= 32 C"
+        }
+      ],
+      "outputs": {
+        "png": "ia-csb-3_2022_season.png",
+        "events_json": "events/ia-csb-3_2022_events.json",
+        "events_csv": "events/ia-csb-3_2022_events.csv"
+      }
+    },
+    {
+      "year": 2023,
+      "crop": {
+        "code": 5,
+        "name": "Soybeans",
+        "purity_pct": 98.6,
+        "source": "derived table",
+        "pixel_count": 2932,
+        "year": 2023
+      },
+      "summary": {
+        "days": 275,
+        "precip_mm": 533,
+        "gdd": 2049,
+        "gdd_may_sep": 1758,
+        "precip_may_sep_mm": 352,
+        "tmean_c": 14.8,
+        "tmax_max_c": 40.2,
+        "tmax_max_date": "2023-08-23",
+        "tmin_min_c": -12.9,
+        "tmin_min_date": "2023-03-19",
+        "hot_days": 37,
+        "frost_days": 67,
+        "heavy_rain_days": 6,
+        "ndvi_scenes": 9,
+        "ndvi_peak": 0.893,
+        "ndvi_peak_date": "2023-08-22"
+      },
+      "qa": [
+        {
+          "check": "boundary area cross-check",
+          "status": "PASS",
+          "detail": "stored 661.9 ac vs computed 661.9 ac (delta 0.03 ac)"
+        },
+        {
+          "check": "weather window completeness",
+          "status": "PASS",
+          "detail": "275/275 days in 2023-03-01..2023-11-30"
+        },
+        {
+          "check": "NDVI scene count",
+          "status": "PASS",
+          "detail": "9 usable scenes, 0 skipped"
+        },
+        {
+          "check": "NDVI polygon coverage",
+          "status": "PASS",
+          "detail": "minimum usable-pixel share 100.0% of the field polygon"
+        },
+        {
+          "check": "NDVI scene dates inside window",
+          "status": "PASS",
+          "detail": "0 scene(s) outside Mar 1-Nov 30"
+        },
+        {
+          "check": "crop purity",
+          "status": "PASS",
+          "detail": "Soybeans 98.6% of field pixels (derived table)"
+        },
+        {
+          "check": "cumulative GDD monotonic",
+          "status": "PASS",
+          "detail": "334 days, total 2,049 GDD"
+        },
+        {
+          "check": "NDVI computation",
+          "status": "PASS",
+          "detail": "red/nir bands, L2A BOA offset -1000 applied"
+        },
+        {
+          "check": "hot-day count",
+          "status": "PASS",
+          "detail": "37 days with Tmax >= 32 C"
+        }
+      ],
+      "outputs": {
+        "png": "ia-csb-3_2023_season.png",
+        "events_json": "events/ia-csb-3_2023_events.json",
+        "events_csv": "events/ia-csb-3_2023_events.csv"
+      }
+    },
+    {
+      "year": 2024,
+      "crop": {
+        "code": 1,
+        "name": "Corn",
+        "purity_pct": 97.9,
+        "source": "CDL raster",
+        "pixel_count": 2909,
+        "year": 2024
+      },
+      "summary": {
+        "days": 275,
+        "precip_mm": 889,
+        "gdd": 1983,
+        "gdd_may_sep": 1617,
+        "precip_may_sep_mm": 611,
+        "tmean_c": 14.9,
+        "tmax_max_c": 36.1,
+        "tmax_max_date": "2024-08-26",
+        "tmin_min_c": -13.5,
+        "tmin_min_date": "2024-11-29",
+        "hot_days": 7,
+        "frost_days": 42,
+        "heavy_rain_days": 7,
+        "ndvi_scenes": 9,
+        "ndvi_peak": 0.85,
+        "ndvi_peak_date": "2024-07-12"
+      },
+      "qa": [
+        {
+          "check": "boundary area cross-check",
+          "status": "PASS",
+          "detail": "stored 661.9 ac vs computed 661.9 ac (delta 0.03 ac)"
+        },
+        {
+          "check": "weather window completeness",
+          "status": "PASS",
+          "detail": "275/275 days in 2024-03-01..2024-11-30"
+        },
+        {
+          "check": "NDVI scene count",
+          "status": "PASS",
+          "detail": "9 usable scenes, 0 skipped"
+        },
+        {
+          "check": "NDVI polygon coverage",
+          "status": "PASS",
+          "detail": "minimum usable-pixel share 100.0% of the field polygon"
+        },
+        {
+          "check": "NDVI scene dates inside window",
+          "status": "PASS",
+          "detail": "0 scene(s) outside Mar 1-Nov 30"
+        },
+        {
+          "check": "crop purity",
+          "status": "PASS",
+          "detail": "Corn 97.9% of field pixels (CDL raster)"
+        },
+        {
+          "check": "cumulative GDD monotonic",
+          "status": "PASS",
+          "detail": "335 days, total 1,998 GDD"
+        },
+        {
+          "check": "NDVI computation",
+          "status": "PASS",
+          "detail": "red/nir bands, L2A BOA offset -1000 applied"
+        },
+        {
+          "check": "hot-day count",
+          "status": "PASS",
+          "detail": "7 days with Tmax >= 32 C"
+        }
+      ],
+      "outputs": {
+        "png": "ia-csb-3_2024_season.png",
+        "events_json": "events/ia-csb-3_2024_events.json",
+        "events_csv": "events/ia-csb-3_2024_events.csv"
+      }
+    },
+    {
+      "year": 2025,
+      "crop": {
+        "code": 5,
+        "name": "Soybeans",
+        "purity_pct": 90.9,
+        "source": "CDL raster",
+        "pixel_count": 2696,
+        "year": 2025
+      },
+      "summary": {
+        "days": 275,
+        "precip_mm": 882,
+        "gdd": 1976,
+        "gdd_may_sep": 1637,
+        "precip_may_sep_mm": 625,
+        "tmean_c": 14.7,
+        "tmax_max_c": 35.8,
+        "tmax_max_date": "2025-06-21",
+        "tmin_min_c": -11.2,
+        "tmin_min_date": "2025-03-06",
+        "hot_days": 6,
+        "frost_days": 47,
+        "heavy_rain_days": 6,
+        "ndvi_scenes": 9,
+        "ndvi_peak": 0.931,
+        "ndvi_peak_date": "2025-08-26"
+      },
+      "qa": [
+        {
+          "check": "boundary area cross-check",
+          "status": "PASS",
+          "detail": "stored 661.9 ac vs computed 661.9 ac (delta 0.03 ac)"
+        },
+        {
+          "check": "weather window completeness",
+          "status": "PASS",
+          "detail": "275/275 days in 2025-03-01..2025-11-30"
+        },
+        {
+          "check": "NDVI scene count",
+          "status": "PASS",
+          "detail": "9 usable scenes, 0 skipped"
+        },
+        {
+          "check": "NDVI polygon coverage",
+          "status": "PASS",
+          "detail": "minimum usable-pixel share 100.0% of the field polygon"
+        },
+        {
+          "check": "NDVI scene dates inside window",
+          "status": "PASS",
+          "detail": "0 scene(s) outside Mar 1-Nov 30"
+        },
+        {
+          "check": "crop purity",
+          "status": "PASS",
+          "detail": "Soybeans 90.9% of field pixels (CDL raster)"
+        },
+        {
+          "check": "cumulative GDD monotonic",
+          "status": "PASS",
+          "detail": "334 days, total 1,985 GDD"
+        },
+        {
+          "check": "NDVI computation",
+          "status": "PASS",
+          "detail": "red/nir bands, L2A BOA offset -1000 applied"
+        },
+        {
+          "check": "hot-day count",
+          "status": "PASS",
+          "detail": "6 days with Tmax >= 32 C"
+        }
+      ],
+      "outputs": {
+        "png": "ia-csb-3_2025_season.png",
+        "events_json": "events/ia-csb-3_2025_events.json",
+        "events_csv": "events/ia-csb-3_2025_events.csv"
+      }
+    }
+  ]
+}
